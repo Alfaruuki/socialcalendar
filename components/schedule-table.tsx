@@ -20,6 +20,7 @@ import {
   TableHeader,
   TableRow,
 } from "@/components/ui/table"
+import { backendFetch } from "@/lib/backend-url"
 
 type SchedulePost = {
   day: string
@@ -81,7 +82,7 @@ const formatDate = (date: Date) => {
 
 export function ScheduleTable({ initialPosts, weekStartDateISO }: ScheduleTableProps) {
   const router = useRouter()
-  
+
   const withScheduleMetadata = (items: Array<Pick<SchedulePost, "message">>) => {
     const baseDate = new Date(weekStartDateISO)
 
@@ -100,13 +101,73 @@ export function ScheduleTable({ initialPosts, weekStartDateISO }: ScheduleTableP
     })
   }
 
-  const [posts, setPosts] = useState<SchedulePost[]>(() =>
-    withScheduleMetadata(initialPosts)
-  )
+  const [posts, setPosts] = useState<SchedulePost[]>(() => withScheduleMetadata(initialPosts))
+  const [isLoaded, setIsLoaded] = useState(false)
 
   useEffect(() => {
-    localStorage.setItem("schedulePosts", JSON.stringify(posts))
-  }, [posts])
+    const loadPosts = async () => {
+      try {
+        const response = await backendFetch("/api/posts")
+        const data = (await response.json()) as {
+          items?: Array<{
+            day: string
+            date_label?: string
+            dateLabel?: string
+            theme: string
+            format: string
+            message: string
+            status: SchedulePost["status"]
+          }>
+        }
+
+        if (response.ok && Array.isArray(data.items) && data.items.length > 0) {
+          setPosts(
+            data.items.map((item) => ({
+              day: item.day,
+              date: item.date_label ?? item.dateLabel ?? "",
+              theme: item.theme,
+              format: item.format,
+              message: item.message,
+              status: item.status ?? normalizeStatus(item.message),
+            }))
+          )
+        }
+      } catch {
+        // Fall back to initial posts when backend is unavailable.
+      } finally {
+        setIsLoaded(true)
+      }
+    }
+
+    loadPosts()
+  }, [])
+
+  useEffect(() => {
+    if (!isLoaded) return
+
+    const syncPosts = async () => {
+      try {
+        await backendFetch("/api/posts/replace", {
+          method: "PUT",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({
+            items: posts.map((post) => ({
+              day: post.day,
+              dateLabel: post.date,
+              theme: post.theme,
+              format: post.format,
+              message: post.message,
+              status: post.status,
+            })),
+          }),
+        })
+      } catch {
+        // Keep the UI responsive even if sync fails.
+      }
+    }
+
+    syncPosts()
+  }, [posts, isLoaded])
 
   const handleAddPost = () => {
     setPosts((prev) => withScheduleMetadata([...prev, { message: "" }]))

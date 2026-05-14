@@ -19,6 +19,7 @@ import {
   TableHeader,
   TableRow,
 } from "@/components/ui/table"
+import { backendFetch } from "@/lib/backend-url"
 
 type RepositoryItem = {
   type: string
@@ -60,14 +61,38 @@ export function ContentRepository({ initialItems }: ContentRepositoryProps) {
   useEffect(() => {
     const loadScheduledPosts = () => {
       try {
-        const raw = localStorage.getItem("schedulePosts")
-        if (!raw) {
-          setSchedulePosts([])
-          return
-        }
+        backendFetch("/api/posts")
+          .then(async (response) => {
+            const data = (await response.json()) as {
+              items?: Array<{
+                day: string
+                date_label?: string
+                dateLabel?: string
+                theme: string
+                format: string
+                message: string
+                status: SchedulePost["status"]
+              }>
+            }
 
-        const parsed = JSON.parse(raw) as SchedulePost[]
-        setSchedulePosts(Array.isArray(parsed) ? parsed : [])
+            if (!response.ok) {
+              throw new Error("Unable to load posts")
+            }
+
+            setSchedulePosts(
+              Array.isArray(data.items)
+                ? data.items.map((item) => ({
+                    day: item.day,
+                    date: item.date_label ?? item.dateLabel ?? "",
+                    theme: item.theme,
+                    format: item.format,
+                    message: item.message,
+                    status: item.status ?? "pending",
+                  }))
+                : []
+            )
+          })
+          .catch(() => setSchedulePosts([]))
       } catch {
         setSchedulePosts([])
       }

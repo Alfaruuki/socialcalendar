@@ -3,6 +3,7 @@
 import { useEffect, useState } from "react"
 import { ChevronLeft, ChevronRight } from "lucide-react"
 import { Card } from "@/components/ui/card"
+import { backendFetch } from "@/lib/backend-url"
 
 type SchedulePost = {
   day: string
@@ -39,22 +40,43 @@ export function MonthlyCalendar() {
   const [viewYear, setViewYear] = useState(2026)
   const [viewMonth, setViewMonth] = useState(5) // 1-indexed, May = 5
 
-  // Read from localStorage on mount and whenever storage changes
   useEffect(() => {
     const load = () => {
-      try {
-        const raw = localStorage.getItem("schedulePosts")
-        if (raw) setSchedulePosts(JSON.parse(raw) as SchedulePost[])
-      } catch {}
+      backendFetch("/api/posts")
+        .then(async (response) => {
+          const data = (await response.json()) as {
+            items?: Array<{
+              day: string
+              date_label?: string
+              dateLabel?: string
+              theme: string
+              format: string
+              message: string
+              status: SchedulePost["status"]
+            }>
+          }
+
+          if (!response.ok) {
+            throw new Error("Unable to load posts")
+          }
+
+          setSchedulePosts(
+            Array.isArray(data.items)
+              ? data.items.map((item) => ({
+                  day: item.day,
+                  date: item.date_label ?? item.dateLabel ?? "",
+                  theme: item.theme,
+                  format: item.format,
+                  message: item.message,
+                  status: item.status ?? "pending",
+                }))
+              : []
+          )
+        })
+        .catch(() => setSchedulePosts([]))
     }
+
     load()
-    window.addEventListener("storage", load)
-    // poll for same-tab updates (since storage event doesn't fire for same tab)
-    const interval = setInterval(load, 500)
-    return () => {
-      window.removeEventListener("storage", load)
-      clearInterval(interval)
-    }
   }, [])
 
   const goToPrev = () => {
