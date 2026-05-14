@@ -16,6 +16,7 @@ import {
   TrendingUp,
   Users,
 } from "lucide-react"
+import Link from "next/link"
 
 import { Button } from "@/components/ui/button"
 import { Calendar } from "@/components/ui/calendar"
@@ -35,15 +36,21 @@ import {
   TableRow,
 } from "@/components/ui/table"
 import { Input } from "@/components/ui/input"
+import { ExecutionTracker } from "../components/execution-tracker"
 import { ScheduleTable } from "../components/schedule-table"
 import { SidebarNav } from "@/components/sidebar-nav"
 import { WeeklyWorkflow } from "@/components/weekly-workflow"
+import { ThemeDetails } from "@/components/theme-details"
+import { MonthlyCalendar } from "@/components/monthly-calendar"
+import { ContentRepository } from "@/components/content-repository"
+import { SocialUpdatesTable } from "@/components/social-updates-table"
 
 type TabKey =
   | "guide"
   | "weekly"
   | "schedule"
   | "monthly"
+  | "themes"
   | "content"
   | "x-updates"
   | "facebook-updates"
@@ -52,6 +59,7 @@ type TabKey =
 
 const tabs: Array<{ label: string; key?: TabKey }> = [
   { label: "How To Use This Template", key: "guide" },
+  { label: "Themes", key: "themes" },
   { label: "Schedule", key: "schedule" },
   { label: "Weekly Workflow", key: "weekly" },
   { label: "Monthly Planning Calendar", key: "monthly" },
@@ -155,6 +163,7 @@ type SchedulePost = {
   day: string
   date: string
   theme: string
+  format: string
   message: string
   status: "pending" | "available"
 }
@@ -176,6 +185,14 @@ const themes = [
   "Engagement",
   "Lifestyle/Aspiration",
 ]
+const formats = [
+  "Reel (60-90s script)",
+  "Carousel (5-8 slides)",
+  "Single Image + Caption",
+  "Screenshot/Story",
+  "Poll/Interactive",
+  "Image/Reel",
+]
 
 const generateWeeklySchedule = (): SchedulePost[] => {
   const posts: SchedulePost[] = []
@@ -196,6 +213,7 @@ const generateWeeklySchedule = (): SchedulePost[] => {
       day: dayNames[i],
       date: dateString,
       theme: themes[i],
+      format: formats[i],
       message: "",
       status: "pending",
     })
@@ -432,6 +450,7 @@ export default async function Home({ searchParams }: PageProps) {
     "guide",
     "schedule",
     "weekly",
+    "themes",
     "monthly",
     "content",
     "facebook-updates",
@@ -468,7 +487,12 @@ export default async function Home({ searchParams }: PageProps) {
                 Plan, organize, and track your content across all platforms
               </p>
             </div>
-            <Megaphone className="mt-1 hidden size-8 text-blue-100 sm:block" />
+            <div className="flex items-center gap-3">
+              <Button asChild className="h-10 bg-white text-blue-700 hover:bg-blue-50">
+                <Link href="/login">Login</Link>
+              </Button>
+              <Megaphone className="mt-1 hidden size-8 text-blue-100 sm:block" />
+            </div>
           </div>
         </header>
 
@@ -683,23 +707,21 @@ export default async function Home({ searchParams }: PageProps) {
 
       {activeTab === "schedule" && (
         <section className="mx-auto flex w-full max-w-7xl flex-col gap-6 px-4 py-8">
-          <div className="flex flex-wrap items-start justify-between gap-4">
-            <div>
-              <h2 className="text-5xl font-bold tracking-tight text-slate-900">
-                Schedule
-              </h2>
-              <p className="mt-1 text-2xl text-slate-600">
-                Plan and schedule your posts across all social media platforms
-              </p>
-            </div>
-
-            <Button className="h-11 px-5 text-lg">
-              <Plus className="mr-1 size-5" />
-              Add Post
-            </Button>
+          <div>
+            <h2 className="text-5xl font-bold tracking-tight text-slate-900">
+              Week Execution Tracker
+            </h2>
+            <p className="mt-1 text-2xl text-slate-700">
+              Track Monday planning, weekday execution, and Friday review before scheduling posts.
+            </p>
           </div>
 
-          <ScheduleTable initialPosts={schedulePosts} />
+          <ExecutionTracker />
+
+          <ScheduleTable
+            initialPosts={schedulePosts}
+            weekStartDateISO={mondayDate.toISOString()}
+          />
         </section>
       )}
 
@@ -709,7 +731,7 @@ export default async function Home({ searchParams }: PageProps) {
             <h2 className="text-5xl font-bold tracking-tight text-slate-900">
               Weekly Workflow
             </h2>
-            <p className="mt-1 text-2xl text-slate-600">
+            <p className="mt-1 text-2xl text-slate-700">
               Structured execution for Monday planning, weekday tracking, and Friday review.
             </p>
           </div>
@@ -718,175 +740,16 @@ export default async function Home({ searchParams }: PageProps) {
         </section>
       )}
 
+      {activeTab === "themes" && <ThemeDetails />}
+
       {activeTab === "monthly" && (
         <section className="mx-auto flex w-full max-w-7xl flex-col gap-6 px-4 py-8">
-          <div className="flex flex-wrap items-start justify-between gap-4">
-            <div>
-              <h2 className="text-5xl font-bold tracking-tight text-slate-900">
-                Monthly Planning Calendar
-              </h2>
-              <p className="mt-1 text-2xl text-slate-600">
-                Map out your content strategy month by month
-              </p>
-            </div>
-            <div className="flex items-center gap-6 pr-2 text-slate-700">
-              <button className="rounded-full p-1 hover:bg-slate-100" aria-label="Previous month">
-                <ChevronLeft className="size-6" />
-              </button>
-              <p className="text-4xl font-semibold">May 2026</p>
-              <button className="rounded-full p-1 hover:bg-slate-100" aria-label="Next month">
-                <ChevronRight className="size-6" />
-              </button>
-            </div>
-          </div>
-
-          <Card className="overflow-hidden bg-white p-0">
-            <div className="grid grid-cols-7 border-b border-slate-200 bg-slate-700 text-white">
-              {["SUNDAY", "MONDAY", "TUESDAY", "WEDNESDAY", "THURSDAY", "FRIDAY", "SATURDAY"].map((day) => (
-                <div
-                  key={day}
-                  className="border-r border-slate-600 px-3 py-2 text-center text-sm font-semibold last:border-r-0 md:text-lg"
-                >
-                  {day}
-                </div>
-              ))}
-            </div>
-
-            <div className="grid grid-cols-7">
-              {monthCells.map((cell, index) => (
-                <div
-                  key={`${cell.day}-${index}`}
-                  className="relative min-h-[130px] border-r border-b border-slate-200 p-2 last:border-r-0"
-                >
-                  <div className="flex items-center justify-between">
-                    <span
-                      className={`text-lg font-semibold ${
-                        cell.muted ? "text-slate-400" : "text-slate-800"
-                      }`}
-                    >
-                      {cell.day}
-                    </span>
-                    <span className="text-slate-400">+</span>
-                  </div>
-
-                  {cell.events?.length ? (
-                    <div className="mt-3 space-y-1">
-                      {cell.events.map((event) => (
-                        <div
-                          key={`${cell.day}-${event.platform}`}
-                          className={`rounded px-2 py-1 text-xs font-medium md:text-sm ${event.color}`}
-                        >
-                          <p className="leading-tight font-semibold">{event.platform}</p>
-                          <p className="leading-tight">{event.title}</p>
-                        </div>
-                      ))}
-                    </div>
-                  ) : null}
-                </div>
-              ))}
-            </div>
-          </Card>
-
-          <div className="grid gap-2 sm:grid-cols-2 lg:grid-cols-4 xl:grid-cols-8">
-            {platformLegend.map((item) => (
-              <div key={item.name} className="flex items-center gap-2 text-slate-700">
-                <span className={`size-4 rounded-sm ${item.color}`} />
-                <span className="text-xl">{item.name}</span>
-              </div>
-            ))}
-          </div>
+          <MonthlyCalendar />
         </section>
       )}
 
       {activeTab === "content" && (
-        <section className="mx-auto flex w-full max-w-7xl flex-col gap-6 px-4 py-8">
-          <div className="flex flex-wrap items-start justify-between gap-4">
-            <div>
-              <h2 className="text-5xl font-bold tracking-tight text-slate-900">
-                Content Repository
-              </h2>
-              <p className="mt-1 text-2xl text-slate-600">
-                Keep track of all your created content, ebooks, whitepapers, and more
-              </p>
-            </div>
-
-            <Button className="h-11 px-5 text-lg">
-              <Plus className="mr-1 size-5" />
-              Add Content
-            </Button>
-          </div>
-
-          <Card className="overflow-hidden bg-[#fdf4e8] p-0">
-            <CardContent className="p-0">
-              <Table>
-                <TableHeader>
-                  <TableRow className="bg-orange-500 hover:bg-orange-500">
-                    <TableHead className="h-12 px-4 text-base font-semibold text-white">CONTENT TYPE</TableHead>
-                    <TableHead className="h-12 px-4 text-base font-semibold text-white">TITLE</TableHead>
-                    <TableHead className="h-12 px-4 text-base font-semibold text-white">LINK</TableHead>
-                    <TableHead className="h-12 px-4 text-base font-semibold text-white">INTERESTING SNIPPET</TableHead>
-                    <TableHead className="h-12 px-4 text-base font-semibold text-white">IMAGE</TableHead>
-                    <TableHead className="h-12 px-4 text-base font-semibold text-white">EXPIRATION</TableHead>
-                    <TableHead className="h-12 px-4 text-base font-semibold text-white">ACTIONS</TableHead>
-                  </TableRow>
-                </TableHeader>
-                <TableBody>
-                  {repositoryItems.map((item, index) => (
-                    <TableRow
-                      key={`${item.title}-${index}`}
-                      className={index % 2 === 0 ? "bg-[#fdf4e8]" : "bg-[#faedd7]"}
-                    >
-                      <TableCell className="px-4 py-3">
-                        <Input defaultValue={item.type} className="h-10 text-3xl" />
-                      </TableCell>
-                      <TableCell className="px-4 py-3">
-                        <Input defaultValue={item.title} className="h-10 min-w-[240px] text-3xl" />
-                      </TableCell>
-                      <TableCell className="px-4 py-3">
-                        <div className="flex items-center gap-2">
-                          <Input defaultValue={item.link} className="h-10 min-w-[200px] text-3xl" />
-                          <ExternalLink className="size-5 text-blue-600" />
-                        </div>
-                      </TableCell>
-                      <TableCell className="px-4 py-3">
-                        <textarea
-                          rows={2}
-                          defaultValue={item.snippet}
-                          className="w-full min-w-[250px] resize-none rounded-lg border border-input bg-white px-3 py-2 text-3xl text-slate-900 outline-none transition focus-visible:border-ring focus-visible:ring-3 focus-visible:ring-ring/50"
-                        />
-                      </TableCell>
-                      <TableCell className="px-4 py-3">
-                        <Input defaultValue={item.image} className="h-10 min-w-[140px] text-3xl" />
-                      </TableCell>
-                      <TableCell className="px-4 py-3">
-                        <Input defaultValue={item.expiration} className="h-10 min-w-[140px] text-3xl" />
-                      </TableCell>
-                      <TableCell className="px-4 py-3">
-                        <button className="text-red-500 hover:text-red-600">
-                          <Trash2 className="size-4" />
-                        </button>
-                      </TableCell>
-                    </TableRow>
-                  ))}
-                </TableBody>
-              </Table>
-            </CardContent>
-          </Card>
-
-          <Card className="border-blue-200 bg-blue-50">
-            <CardHeader>
-              <CardTitle className="text-3xl text-blue-900">Content Repository Tips</CardTitle>
-            </CardHeader>
-            <CardContent>
-              <ul className="space-y-1 text-xl text-blue-800">
-                <li>• Track all your marketing assets in one centralized location</li>
-                <li>• Set expiration dates for time-sensitive content</li>
-                <li>• Use interesting snippets to quickly reference key talking points</li>
-                <li>• Link directly to content for easy sharing across teams</li>
-              </ul>
-            </CardContent>
-          </Card>
-        </section>
+        <ContentRepository initialItems={repositoryItems} />
       )}
 
       {currentSocialTab && (
@@ -983,64 +846,11 @@ export default async function Home({ searchParams }: PageProps) {
 
           <Card className="overflow-hidden bg-white p-0">
             <CardContent className="p-0">
-              <Table>
-                <TableHeader>
-                  <TableRow className={socialConfig.tableHeaderRowClass}>
-                    {["DATE", "CONTENT", "LINK", "ENGAGEMENT", "REACH", "CLICKS", "LIKES", "COMMENTS", "SHARES", "ACTIONS"].map(
-                      (header) => (
-                        <TableHead key={header} className="h-12 px-4 text-base font-semibold text-white">
-                          {header}
-                        </TableHead>
-                      )
-                    )}
-                  </TableRow>
-                </TableHeader>
-                <TableBody>
-                  {xPostRows.map((row, index) => (
-                    <TableRow
-                      key={`${row.date}-${index}`}
-                      className={index % 2 === 0 ? "bg-white" : "bg-slate-50"}
-                    >
-                      <TableCell className="px-4 py-3">
-                        <Input defaultValue={row.date} className="h-10 text-3xl" />
-                      </TableCell>
-                      <TableCell className="px-4 py-3">
-                        <textarea
-                          rows={2}
-                          defaultValue={row.content}
-                          className="w-full min-w-[260px] resize-none rounded-lg border border-input bg-white px-3 py-2 text-3xl text-slate-900 outline-none transition focus-visible:border-ring focus-visible:ring-3 focus-visible:ring-ring/50"
-                        />
-                      </TableCell>
-                      <TableCell className="px-4 py-3">
-                        <Input defaultValue={row.link} className="h-10 min-w-[220px] text-3xl" />
-                      </TableCell>
-                      <TableCell className="px-4 py-3">
-                        <Input type="number" defaultValue={row.engagement} className="h-10 min-w-[90px] text-3xl" />
-                      </TableCell>
-                      <TableCell className="px-4 py-3">
-                        <Input type="number" defaultValue={row.reach} className="h-10 min-w-[90px] text-3xl" />
-                      </TableCell>
-                      <TableCell className="px-4 py-3">
-                        <Input type="number" defaultValue={row.clicks} className="h-10 min-w-[90px] text-3xl" />
-                      </TableCell>
-                      <TableCell className="px-4 py-3">
-                        <Input type="number" defaultValue={row.likes} className="h-10 min-w-[90px] text-3xl" />
-                      </TableCell>
-                      <TableCell className="px-4 py-3">
-                        <Input type="number" defaultValue={row.comments} className="h-10 min-w-[90px] text-3xl" />
-                      </TableCell>
-                      <TableCell className="px-4 py-3">
-                        <Input type="number" defaultValue={row.shares} className="h-10 min-w-[90px] text-3xl" />
-                      </TableCell>
-                      <TableCell className="px-4 py-3">
-                        <button className="text-red-500 hover:text-red-600">
-                          <Trash2 className="size-4" />
-                        </button>
-                      </TableCell>
-                    </TableRow>
-                  ))}
-                </TableBody>
-              </Table>
+              <SocialUpdatesTable
+                socialTab={currentSocialTab}
+                tableHeaderRowClass={socialConfig.tableHeaderRowClass}
+                initialRows={xPostRows}
+              />
             </CardContent>
           </Card>
 

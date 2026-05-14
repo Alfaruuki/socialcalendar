@@ -1,8 +1,10 @@
 "use client"
 
-import { useMemo, useState } from "react"
-import { Trash2 } from "lucide-react"
+import { Fragment, useEffect, useMemo, useState } from "react"
+import { useRouter } from "next/navigation"
+import { Plus, Trash2 } from "lucide-react"
 
+import { Button } from "@/components/ui/button"
 import { Input } from "@/components/ui/input"
 import {
   Card,
@@ -23,24 +25,108 @@ type SchedulePost = {
   day: string
   date: string
   theme: string
+  format: string
   message: string
   status: "pending" | "available"
 }
 
 type ScheduleTableProps = {
   initialPosts: SchedulePost[]
+  weekStartDateISO: string
 }
 
 const normalizeStatus = (message: string): SchedulePost["status"] =>
   message.trim() ? "available" : "pending"
 
-export function ScheduleTable({ initialPosts }: ScheduleTableProps) {
-  const [posts, setPosts] = useState<SchedulePost[]>(
-    initialPosts.map((post) => ({
-      ...post,
-      status: normalizeStatus(post.message),
-    }))
+const dayNames = ["Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday"]
+const themes = [
+  "Expose & Protect",
+  "Money Math",
+  "The Direct Link",
+  "Victory Stories",
+  "Engagement",
+  "Lifestyle/Aspiration",
+]
+const formats = [
+  "Reel (60-90s script)",
+  "Carousel (5-8 slides)",
+  "Single Image + Caption",
+  "Screenshot/Story",
+  "Poll/Interactive",
+  "Image/Reel",
+]
+
+const themeToId: Record<string, string> = {
+  "Expose & Protect": "expose-protect",
+  "Money Math": "money-math",
+  "The Direct Link": "direct-link",
+  "Victory Stories": "victory-stories",
+  "Engagement": "engagement",
+  "Lifestyle/Aspiration": "lifestyle-aspiration",
+}
+
+const getOrdinalSuffix = (day: number) => {
+  if (day === 1 || day === 21 || day === 31) return "st"
+  if (day === 2 || day === 22) return "nd"
+  if (day === 3 || day === 23) return "rd"
+  return "th"
+}
+
+const formatDate = (date: Date) => {
+  const day = date.getDate()
+  const month = date.toLocaleDateString("en-US", { month: "long" })
+  const year = date.getFullYear()
+  return `${day}${getOrdinalSuffix(day)} ${month}, ${year}`
+}
+
+export function ScheduleTable({ initialPosts, weekStartDateISO }: ScheduleTableProps) {
+  const router = useRouter()
+  
+  const withScheduleMetadata = (items: Array<Pick<SchedulePost, "message">>) => {
+    const baseDate = new Date(weekStartDateISO)
+
+    return items.map((item, index) => {
+      const rowDate = new Date(baseDate)
+      rowDate.setDate(baseDate.getDate() + index)
+
+      return {
+        day: dayNames[index % dayNames.length],
+        date: formatDate(rowDate),
+        theme: themes[index % themes.length],
+        format: formats[index % formats.length],
+        message: item.message,
+        status: normalizeStatus(item.message),
+      } satisfies SchedulePost
+    })
+  }
+
+  const [posts, setPosts] = useState<SchedulePost[]>(() =>
+    withScheduleMetadata(initialPosts)
   )
+
+  useEffect(() => {
+    localStorage.setItem("schedulePosts", JSON.stringify(posts))
+  }, [posts])
+
+  const handleAddPost = () => {
+    setPosts((prev) => withScheduleMetadata([...prev, { message: "" }]))
+  }
+
+  const handleInsertPostAfter = (index: number) => {
+    setPosts((prev) => {
+      const updated = [...prev]
+      updated.splice(index + 1, 0, {
+        day: "",
+        date: "",
+        theme: "",
+        format: "",
+        message: "",
+        status: "pending",
+      })
+
+      return withScheduleMetadata(updated)
+    })
+  }
 
   const handlePostChange = (index: number, value: string) => {
     setPosts((prev) =>
@@ -56,6 +142,10 @@ export function ScheduleTable({ initialPosts }: ScheduleTableProps) {
     )
   }
 
+  const handleDeletePost = (index: number) => {
+    setPosts((prev) => withScheduleMetadata(prev.filter((_, i) => i !== index)))
+  }
+
   const summary = useMemo(() => {
     const available = posts.filter((row) => row.status === "available").length
     const pending = posts.filter((row) => row.status === "pending").length
@@ -69,80 +159,133 @@ export function ScheduleTable({ initialPosts }: ScheduleTableProps) {
 
   return (
     <>
+      <div className="flex flex-wrap items-start justify-between gap-4">
+        <div>
+          <h2 className="text-5xl font-bold tracking-tight text-slate-900">Schedule</h2>
+          <p className="mt-1 text-2xl text-slate-800">
+            Plan and schedule your posts across all social media platforms
+          </p>
+        </div>
+
+        <Button
+          className="h-11 bg-black px-5 text-lg text-white hover:bg-black/90"
+          onClick={handleAddPost}
+          type="button"
+        >
+          <Plus className="mr-1 size-5" />
+          Add Post
+        </Button>
+      </div>
+
       <Card className="overflow-hidden bg-white">
         <CardContent className="p-0">
-          <Table>
+          <Table className="table-fixed">
             <TableHeader>
               <TableRow className="bg-slate-100 hover:bg-slate-100">
-                <TableHead className="h-12 px-4 text-base font-semibold text-slate-700">
+                <TableHead className="h-12 w-[130px] px-3 text-base font-semibold text-slate-900">
                   DAY
                 </TableHead>
-                <TableHead className="h-12 px-4 text-base font-semibold text-slate-700">
+                <TableHead className="h-12 w-[170px] px-3 text-base font-semibold text-slate-900">
                   DATE
                 </TableHead>
-                <TableHead className="h-12 px-4 text-base font-semibold text-slate-700">
+                <TableHead className="h-12 w-[240px] px-3 text-base font-semibold text-slate-900">
                   THEME
                 </TableHead>
-                <TableHead className="h-12 px-4 text-base font-semibold text-slate-700">
+                <TableHead className="h-12 w-[220px] px-3 text-base font-semibold text-slate-900">
+                  FORMAT
+                </TableHead>
+                <TableHead className="h-12 px-4 text-base font-semibold text-slate-900">
                   POST
                 </TableHead>
-                <TableHead className="h-12 px-4 text-base font-semibold text-slate-700">
+                <TableHead className="h-12 w-[120px] px-3 text-base font-semibold text-slate-900">
                   STATUS
                 </TableHead>
-                <TableHead className="h-12 px-4 text-base font-semibold text-slate-700">
+                <TableHead className="h-12 w-[90px] px-3 text-base font-semibold text-slate-900">
                   ACTIONS
                 </TableHead>
               </TableRow>
             </TableHeader>
             <TableBody>
               {posts.map((post, index) => (
-                <TableRow key={`${post.day}-${post.date}`} className="h-[90px]">
-                  <TableCell className="px-4 align-middle">
-                    <Input
-                      defaultValue={post.day}
-                      disabled
-                      className="h-10 text-3xl bg-slate-50"
-                    />
-                  </TableCell>
-                  <TableCell className="px-4 align-middle">
-                    <Input
-                      defaultValue={post.date}
-                      disabled
-                      className="h-10 max-w-[190px] text-3xl bg-slate-50"
-                    />
-                  </TableCell>
-                  <TableCell className="px-4 align-middle">
-                    <Input
-                      defaultValue={post.theme}
-                      disabled
-                      className="h-10 min-w-[230px] text-3xl bg-slate-50 font-semibold text-blue-600"
-                    />
-                  </TableCell>
-                  <TableCell className="px-4 align-middle">
-                    <textarea
-                      value={post.message}
-                      onChange={(event) => handlePostChange(index, event.target.value)}
-                      rows={2}
-                      className="w-full min-w-[310px] resize-none rounded-lg border border-input bg-white px-3 py-2 text-3xl text-slate-900 outline-none transition focus-visible:border-ring focus-visible:ring-3 focus-visible:ring-ring/50"
-                    />
-                  </TableCell>
-                  <TableCell className="px-4 align-middle">
-                    <span
-                      className={`inline-flex rounded-md px-3 py-1 text-xs font-semibold uppercase tracking-wide ${
-                        post.status === "available"
-                          ? "bg-emerald-100 text-emerald-700"
-                          : "bg-amber-100 text-amber-700"
-                      }`}
-                    >
-                      {post.status}
-                    </span>
-                  </TableCell>
-                  <TableCell className="px-4 align-middle">
-                    <button className="text-red-500 hover:text-red-600" type="button">
-                      <Trash2 className="size-4" />
-                    </button>
-                  </TableCell>
-                </TableRow>
+                <Fragment key={`${post.date}-${index}`}>
+                  <TableRow className="h-[90px]">
+                    <TableCell className="px-3 align-middle">
+                      <Input
+                        value={post.day}
+                        readOnly
+                        className="h-10 w-full min-w-0 border-slate-300 bg-slate-100 text-base font-medium text-slate-900"
+                      />
+                    </TableCell>
+                    <TableCell className="px-3 align-middle">
+                      <Input
+                        value={post.date}
+                        readOnly
+                        className="h-10 w-full min-w-0 border-slate-300 bg-slate-100 text-base font-medium text-slate-900"
+                      />
+                    </TableCell>
+                    <TableCell className="px-3 align-middle">
+                      <button
+                        onClick={() => {
+                          const themeId = themeToId[post.theme]
+                          router.push(`/?tab=themes#${themeId}`)
+                        }}
+                        className="h-10 w-full rounded-lg border border-slate-300 bg-slate-100 px-2 text-base font-semibold text-blue-700 transition-colors hover:bg-blue-50 hover:border-blue-400 hover:text-blue-800 cursor-pointer"
+                      >
+                        {post.theme}
+                      </button>
+                    </TableCell>
+                    <TableCell className="px-3 align-middle">
+                      <Input
+                        value={post.format}
+                        readOnly
+                        className="h-10 w-full min-w-0 border-slate-300 bg-slate-100 text-sm font-medium text-slate-700"
+                      />
+                    </TableCell>
+                    <TableCell className="px-4 align-middle">
+                      <textarea
+                        value={post.message}
+                        onChange={(event) => handlePostChange(index, event.target.value)}
+                        rows={2}
+                        className="w-full min-w-0 max-w-full resize-none rounded-lg border border-input bg-white px-3 py-2 text-base text-slate-900 outline-none transition focus-visible:border-ring focus-visible:ring-3 focus-visible:ring-ring/50"
+                      />
+                    </TableCell>
+                    <TableCell className="px-4 align-middle">
+                      <span
+                        className={`inline-flex rounded-md px-3 py-1 text-xs font-semibold uppercase tracking-wide ${
+                          post.status === "available"
+                            ? "bg-emerald-100 text-emerald-800"
+                            : "bg-amber-100 text-amber-800"
+                        }`}
+                      >
+                        {post.status}
+                      </span>
+                    </TableCell>
+                    <TableCell className="px-4 align-middle">
+                      <button
+                        className="text-red-500 hover:text-red-600"
+                        onClick={() => handleDeletePost(index)}
+                        type="button"
+                      >
+                        <Trash2 className="size-4" />
+                      </button>
+                    </TableCell>
+                  </TableRow>
+
+                  {index < posts.length - 1 ? (
+                    <TableRow className="group h-4 hover:bg-slate-50">
+                      <TableCell colSpan={7} className="py-0 text-center">
+                        <button
+                          type="button"
+                          onClick={() => handleInsertPostAfter(index)}
+                          className="inline-flex h-7 items-center gap-1 rounded-md border border-slate-300 bg-white px-2 text-xs font-medium text-slate-800 opacity-0 transition-opacity group-hover:opacity-100 hover:bg-slate-100"
+                        >
+                          <Plus className="size-3" />
+                          Add row here
+                        </button>
+                      </TableCell>
+                    </TableRow>
+                  ) : null}
+                </Fragment>
               ))}
             </TableBody>
           </Table>
@@ -152,21 +295,21 @@ export function ScheduleTable({ initialPosts }: ScheduleTableProps) {
       <div className="grid gap-3 md:grid-cols-3">
         <Card className="bg-white">
           <CardHeader className="gap-3">
-            <CardTitle className="text-4xl text-slate-700">Total Posts</CardTitle>
+            <CardTitle className="text-4xl text-slate-900">Total Posts</CardTitle>
             <p className="text-5xl font-bold text-blue-600">{summary.total}</p>
           </CardHeader>
         </Card>
 
         <Card className="bg-white">
           <CardHeader className="gap-3">
-            <CardTitle className="text-4xl text-slate-700">Pending</CardTitle>
+            <CardTitle className="text-4xl text-slate-900">Pending</CardTitle>
             <p className="text-5xl font-bold text-amber-600">{summary.pending}</p>
           </CardHeader>
         </Card>
 
         <Card className="bg-white">
           <CardHeader className="gap-3">
-            <CardTitle className="text-4xl text-slate-700">Available</CardTitle>
+            <CardTitle className="text-4xl text-slate-900">Available</CardTitle>
             <p className="text-5xl font-bold text-emerald-600">{summary.available}</p>
           </CardHeader>
         </Card>
