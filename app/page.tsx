@@ -17,6 +17,7 @@ import {
   Users,
 } from "lucide-react"
 import Link from "next/link"
+import { cookies } from "next/headers"
 
 import { Button } from "@/components/ui/button"
 import { Calendar } from "@/components/ui/calendar"
@@ -444,22 +445,27 @@ type PageProps = {
 }
 
 export default async function Home({ searchParams }: PageProps) {
+  const cookieStore = await cookies()
+  const isAuthenticated = Boolean(cookieStore.get("smcc_auth_token")?.value)
   const tab = (await searchParams).tab
 
-  const validTabs: TabKey[] = [
-    "guide",
-    "schedule",
-    "weekly",
-    "themes",
-    "monthly",
-    "content",
-    "facebook-updates",
-    "instagram-updates",
-    "tiktok-updates",
-    "x-updates",
-  ]
+  const validTabs: TabKey[] = isAuthenticated
+    ? [
+        "guide",
+        "schedule",
+        "weekly",
+        "themes",
+        "monthly",
+        "content",
+        "facebook-updates",
+        "instagram-updates",
+        "tiktok-updates",
+        "x-updates",
+      ]
+    : ["guide"]
 
   const activeTab: TabKey = (validTabs.includes(tab as TabKey) ? tab : "guide") as TabKey
+  const sidebarTabs = isAuthenticated ? tabs : tabs.filter((tabItem) => tabItem.key === "guide")
 
   const currentSocialTab = ([
     "facebook-updates",
@@ -476,7 +482,7 @@ export default async function Home({ searchParams }: PageProps) {
 
   return (
     <main className="flex min-h-screen bg-slate-50">
-      <SidebarNav tabs={tabs} activeTab={activeTab} />
+      <SidebarNav tabs={sidebarTabs} activeTab={activeTab} />
 
       <div className="min-w-0 flex-1">
         <header className="bg-gradient-to-r from-blue-700 to-indigo-600 px-6 py-5 text-white">
@@ -506,6 +512,11 @@ export default async function Home({ searchParams }: PageProps) {
             Plan, organize, and track your social media content across all
             platforms in one place
           </p>
+          {!isAuthenticated ? (
+            <p className="mt-3 text-sm font-medium text-blue-700">
+              Please <Link href="/login" className="underline">log in</Link> to access all tabs.
+            </p>
+          ) : null}
         </div>
 
         <Card className="border-blue-200 bg-blue-50">

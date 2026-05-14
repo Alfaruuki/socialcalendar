@@ -23,6 +23,17 @@ async function query(text, params) {
 
 async function ensureSchema() {
   await query(`
+    CREATE TABLE IF NOT EXISTS users (
+      id SERIAL PRIMARY KEY,
+      full_name TEXT NOT NULL,
+      email TEXT NOT NULL UNIQUE,
+      password_hash TEXT NOT NULL,
+      created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+      updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+    );
+  `)
+
+  await query(`
     CREATE TABLE IF NOT EXISTS schedule_posts (
       id SERIAL PRIMARY KEY,
       day TEXT NOT NULL,

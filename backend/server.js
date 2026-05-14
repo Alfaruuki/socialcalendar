@@ -1,15 +1,43 @@
 const express = require("express")
 const cors = require("cors")
+const bcrypt = require("bcryptjs")
+const jwt = require("jsonwebtoken")
 require("dotenv").config()
 
 const { ensureSchema, query, testDatabase, pool } = require("./db")
 
 const app = express()
 const port = Number(process.env.PORT || 4000)
+const jwtSecret = process.env.JWT_SECRET || "dev-only-secret-change-me"
+const jwtExpiresIn = process.env.JWT_EXPIRES_IN || "7d"
 const corsOrigins = (process.env.CORS_ORIGIN || "http://localhost:3000")
   .split(",")
   .map((origin) => origin.trim())
   .filter(Boolean)
+
+function signAuthToken(user) {
+  return jwt.sign({ sub: user.id, email: user.email }, jwtSecret, {
+    expiresIn: jwtExpiresIn,
+  })
+}
+
+function parseBearerToken(authorizationHeader) {
+  if (!authorizationHeader || !authorizationHeader.startsWith("Bearer ")) {
+    return null
+  }
+
+  return authorizationHeader.slice("Bearer ".length).trim()
+}
+
+function normalizeEmail(email) {
+  return String(email || "")
+    .trim()
+    .toLowerCase()
+}
+
+function isValidEmail(email) {
+  return /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)
+}
 
 app.use(
   cors({
@@ -29,6 +57,144 @@ app.get("/health", async (_request, response) => {
       service: "backend",
       error: error instanceof Error ? error.message : "Database connection failed",
     })
+  }
+})
+
+app.post("/api/auth/register", async (request, response) => {
+  try {
+    const fullName = String(request.body?.fullName || "").trim()
+    const email = normalizeEmail(request.body?.email)
+    const password = String(request.body?.password || "")
+
+    if (!fullName || !email || !password) {
+      return response.status(400).json({ error: "fullName, email, and password are required" })
+    }
+
+    if (!isValidEmail(email)) {
+      return response.status(400).json({ error: "Please provide a valid email address" })
+    }
+
+    if (password.length < 8) {
+      return response.status(400).json({ error: "Password must be at least 8 characters" })
+    }
+
+    const existing = await query("SELECT id FROM users WHERE email = $1", [email])
+    if (existing.rowCount > 0) {
+      return response.status(409).json({ error: "An account with this email already exists" })
+    }
+
+    const passwordHash = await bcrypt.hash(password, 10)
+
+    const created = await query(
+      `
+        INSERT INTO users (full_name, email, password_hash)
+        VALUES ($1, $2, $3)
+        RETURNING id, full_name, email, created_at
+      `,
+      [fullName, email, passwordHash]
+    )
+
+    const user = created.rows[0]
+    const token = signAuthToken(user)
+
+    response.status(201).json({
+      token,
+      user: {
+        id: user.id,
+        fullName: user.full_name,
+        email: user.email,
+      },
+    })
+  } catch (error) {
+    response.status(500).json({
+      error: error instanceof Error ? error.message : "Unable to create account",
+    })
+  }
+})
+
+app.post("/api/auth/login", async (request, response) => {
+  try {
+    const email = normalizeEmail(request.body?.email)
+    const password = String(request.body?.password || "")
+
+    if (!email || !password) {
+      return response.status(400).json({ error: "email and password are required" })
+    }
+
+    const result = await query(
+      `
+        SELECT id, full_name, email, password_hash
+        FROM users
+        WHERE email = $1
+      `,
+      [email]
+    )
+
+    const user = result.rows[0]
+    if (!user) {
+      return response.status(401).json({ error: "Invalid email or password" })
+    }
+
+    const isMatch = await bcrypt.compare(password, user.password_hash)
+    if (!isMatch) {
+      return response.status(401).json({ error: "Invalid email or password" })
+    }
+
+    const token = signAuthToken(user)
+
+    response.json({
+      token,
+      user: {
+        id: user.id,
+        fullName: user.full_name,
+        email: user.email,
+      },
+    })
+  } catch (error) {
+    response.status(500).json({
+      error: error instanceof Error ? error.message : "Unable to sign in",
+    })
+  }
+})
+
+app.get("/api/auth/me", async (request, response) => {
+  try {
+    const token = parseBearerToken(request.headers.authorization)
+    if (!token) {
+      return response.status(401).json({ error: "Missing bearer token" })
+    }
+
+    const payload = jwt.verify(token, jwtSecret)
+    const userId = Number(payload?.sub)
+
+    if (!userId) {
+      return response.status(401).json({ error: "Invalid token" })
+    }
+
+    const result = await query(
+      `
+        SELECT id, full_name, email
+        FROM users
+        WHERE id = $1
+      `,
+      [userId]
+    )
+
+    if (result.rowCount === 0) {
+      return response.status(404).json({ error: "User not found" })
+    }
+
+    const user = result.rows[0]
+
+    response.json({
+      user: {
+        id: user.id,
+        fullName: user.full_name,
+        email: user.email,
+      },
+    })
+  } catch (_error) {
+    response.status(401).json({ error: "Invalid or expired token" })
   }
 })
 
