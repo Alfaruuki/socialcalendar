@@ -1,6 +1,6 @@
 "use client"
 
-import { useState } from "react"
+import { useEffect, useState } from "react"
 import Link from "next/link"
 import {
   BookOpen,
@@ -10,12 +10,14 @@ import {
   FolderOpen,
   LayoutDashboard,
   ListChecks,
+  PlusCircle,
   type LucideIcon,
   MonitorPlay,
   Tv,
 } from "lucide-react"
 
 import { cn } from "@/lib/utils"
+import { backendFetch } from "@/lib/backend-url"
 
 type SidebarTab = {
   label: string
@@ -25,6 +27,12 @@ type SidebarTab = {
 type SidebarNavProps = {
   tabs: SidebarTab[]
   activeTab: string
+  currentProjectId?: string | null
+}
+
+type ProjectCalendarItem = {
+  id: number
+  projectName: string
 }
 
 const iconMap: Record<string, LucideIcon> = {
@@ -39,8 +47,26 @@ const iconMap: Record<string, LucideIcon> = {
   "x-updates": Tv,
 }
 
-export function SidebarNav({ tabs, activeTab }: SidebarNavProps) {
+export function SidebarNav({ tabs, activeTab, currentProjectId = null }: SidebarNavProps) {
   const [isOpen, setIsOpen] = useState(true)
+  const [projects, setProjects] = useState<ProjectCalendarItem[]>([])
+
+  useEffect(() => {
+    const loadProjects = async () => {
+      try {
+        const response = await backendFetch("/api/project-calendars")
+        const data = (await response.json()) as { items?: ProjectCalendarItem[] }
+
+        if (response.ok && Array.isArray(data.items)) {
+          setProjects(data.items)
+        }
+      } catch {
+        setProjects([])
+      }
+    }
+
+    loadProjects()
+  }, [])
 
   return (
     <>
@@ -61,27 +87,73 @@ export function SidebarNav({ tabs, activeTab }: SidebarNavProps) {
           isOpen ? "w-72 translate-x-0" : "w-0 -translate-x-full overflow-hidden border-r-0"
         )}
       >
-        <div className="flex items-center justify-between border-b border-slate-200 px-4 py-4">
-          <div>
-            <p className="text-sm font-semibold uppercase tracking-[0.2em] text-slate-400">
-              Content Calendar
-            </p>
-            <h2 className="text-lg font-semibold text-slate-900">Navigation</h2>
+        <div className="border-b border-slate-200 px-4 py-4">
+          <div className="flex items-center justify-between">
+            <div>
+              <p className="text-sm font-semibold uppercase tracking-[0.2em] text-slate-400">
+                Content Calendar
+              </p>
+              <h2 className="text-lg font-semibold text-slate-900">Navigation</h2>
+            </div>
+            <button
+              type="button"
+              onClick={() => setIsOpen(false)}
+              className="inline-flex size-9 items-center justify-center rounded-lg text-slate-500 transition hover:bg-slate-100 hover:text-slate-800"
+              aria-label="Hide sidebar"
+            >
+              <ChevronLeft className="size-5" />
+            </button>
           </div>
-          <button
-            type="button"
-            onClick={() => setIsOpen(false)}
-            className="inline-flex size-9 items-center justify-center rounded-lg text-slate-500 transition hover:bg-slate-100 hover:text-slate-800"
-            aria-label="Hide sidebar"
-          >
-            <ChevronLeft className="size-5" />
-          </button>
+
+          <div className="mt-3 space-y-3">
+            <Link
+              href="/new-project-calendar"
+              className="flex items-center justify-center gap-2 rounded-lg bg-blue-600 px-3 py-2 text-sm font-semibold text-white transition hover:bg-blue-700"
+            >
+              <PlusCircle className="size-4" />
+              <span>NEW PROJECT CALENDAR</span>
+            </Link>
+
+            <div className="rounded-lg border border-slate-200 bg-slate-50 p-3">
+              <p className="text-xs font-semibold uppercase tracking-[0.2em] text-slate-400">
+                Saved Projects
+              </p>
+              <div className="mt-2 space-y-2">
+                {projects.length > 0 ? (
+                  projects.map((project) => {
+                    const isProjectActive = currentProjectId === String(project.id)
+
+                    return (
+                      <Link
+                        key={project.id}
+                        href={`/?tab=schedule&projectId=${project.id}`}
+                        className={cn(
+                          "block rounded-md px-3 py-2 text-sm font-medium transition",
+                          isProjectActive
+                            ? "bg-blue-100 text-blue-800"
+                            : "bg-white text-slate-700 hover:bg-slate-100"
+                        )}
+                      >
+                        {project.projectName}
+                      </Link>
+                    )
+                  })
+                ) : (
+                  <p className="px-1 py-2 text-sm text-slate-500">No saved projects yet.</p>
+                )}
+              </div>
+            </div>
+          </div>
         </div>
 
         <nav className="flex-1 overflow-y-auto px-3 py-4">
           <ul className="space-y-1">
             {tabs.map((tab) => {
-              const href = tab.key ? `/?tab=${tab.key}` : "/?tab=guide"
+              const href = tab.key
+                ? currentProjectId
+                  ? `/?tab=${tab.key}&projectId=${currentProjectId}`
+                  : `/?tab=${tab.key}`
+                : "/?tab=guide"
               const Icon = iconMap[tab.key ?? "guide"] ?? LayoutDashboard
               const isActive = tab.key === activeTab
 

@@ -34,6 +34,7 @@ type SchedulePost = {
 type ScheduleTableProps = {
   initialPosts: SchedulePost[]
   weekStartDateISO: string
+  projectId?: string | null
 }
 
 const normalizeStatus = (message: string): SchedulePost["status"] =>
@@ -80,10 +81,14 @@ const formatDate = (date: Date) => {
   return `${day}${getOrdinalSuffix(day)} ${month}, ${year}`
 }
 
-export function ScheduleTable({ initialPosts, weekStartDateISO }: ScheduleTableProps) {
+export function ScheduleTable({
+  initialPosts,
+  weekStartDateISO,
+  projectId = null,
+}: ScheduleTableProps) {
   const router = useRouter()
 
-  const withScheduleMetadata = (items: Array<Pick<SchedulePost, "message">>) => {
+  const withScheduleMetadata = (items: Array<Partial<SchedulePost> & Pick<SchedulePost, "message">>) => {
     const baseDate = new Date(weekStartDateISO)
 
     return items.map((item, index) => {
@@ -93,10 +98,10 @@ export function ScheduleTable({ initialPosts, weekStartDateISO }: ScheduleTableP
       return {
         day: dayNames[index % dayNames.length],
         date: formatDate(rowDate),
-        theme: themes[index % themes.length],
-        format: formats[index % formats.length],
-        message: item.message,
-        status: normalizeStatus(item.message),
+        theme: item.theme?.trim() ? item.theme : themes[index % themes.length],
+        format: item.format?.trim() ? item.format : formats[index % formats.length],
+        message: item.message ?? "",
+        status: item.status ?? normalizeStatus(item.message ?? ""),
       } satisfies SchedulePost
     })
   }
@@ -107,6 +112,59 @@ export function ScheduleTable({ initialPosts, weekStartDateISO }: ScheduleTableP
   useEffect(() => {
     const loadPosts = async () => {
       try {
+        if (projectId) {
+          const [postsResponse, projectResponse] = await Promise.all([
+            backendFetch(`/api/posts?projectId=${projectId}`),
+            backendFetch(`/api/project-calendars/${projectId}`),
+          ])
+
+          const postsData = (await postsResponse.json()) as {
+            items?: Array<{
+              day: string
+              date_label?: string
+              dateLabel?: string
+              theme: string
+              format: string
+              message: string
+              status: SchedulePost["status"]
+            }>
+          }
+
+          if (postsResponse.ok && Array.isArray(postsData.items) && postsData.items.length > 0) {
+            setPosts(
+              postsData.items.map((item) => ({
+                day: item.day,
+                date: item.date_label ?? item.dateLabel ?? "",
+                theme: item.theme,
+                format: item.format,
+                message: item.message,
+                status: item.status ?? normalizeStatus(item.message),
+              }))
+            )
+          } else {
+            const projectData = (await projectResponse.json()) as {
+              project?: {
+                themePlans?: Array<{ theme: string; represents: string; coreExample: string; captionStyle: string }>
+              }
+            }
+
+            const themePlans = projectData.project?.themePlans ?? []
+            if (themePlans.length > 0) {
+              setPosts(
+                withScheduleMetadata(
+                  initialPosts.map((post, index) => ({
+                    message: post.message,
+                    theme: themePlans[index]?.theme?.trim() ? themePlans[index].theme : post.theme,
+                  }))
+                )
+              )
+            }
+          }
+
+          setIsLoaded(true)
+          return
+        }
+
         const response = await backendFetch("/api/posts")
         const data = (await response.json()) as {
           items?: Array<{
@@ -140,7 +198,7 @@ export function ScheduleTable({ initialPosts, weekStartDateISO }: ScheduleTableP
     }
 
     loadPosts()
-  }, [])
+  }, [initialPosts, weekStartDateISO, projectId])
 
   useEffect(() => {
     if (!isLoaded) return
@@ -151,6 +209,7 @@ export function ScheduleTable({ initialPosts, weekStartDateISO }: ScheduleTableP
           method: "PUT",
           headers: { "Content-Type": "application/json" },
           body: JSON.stringify({
+            projectCalendarId: projectId ?? undefined,
             items: posts.map((post) => ({
               day: post.day,
               dateLabel: post.date,
@@ -167,7 +226,7 @@ export function ScheduleTable({ initialPosts, weekStartDateISO }: ScheduleTableP
     }
 
     syncPosts()
-  }, [posts, isLoaded])
+  }, [posts, isLoaded, projectId])
 
   const handleAddPost = () => {
     setPosts((prev) => withScheduleMetadata([...prev, { message: "" }]))
@@ -287,10 +346,12 @@ export function ScheduleTable({ initialPosts, weekStartDateISO }: ScheduleTableP
                     <TableCell className="px-3 align-middle">
                       <button
                         onClick={() => {
-                          const themeId = themeToId[post.theme]
-                          router.push(`/?tab=themes#${themeId}`)
+                          const themeId = themeToId[post.theme] ?? ""
+                          if (themeId) {
+                            router.push(`/?tab=themes#${themeId}`)
+                          }
                         }}
-                        className="h-10 w-full rounded-lg border border-slate-300 bg-slate-100 px-2 text-base font-semibold text-blue-700 transition-colors hover:bg-blue-50 hover:border-blue-400 hover:text-blue-800 cursor-pointer"
+                        className="h-10 w-full cursor-pointer rounded-lg border border-slate-300 bg-slate-100 px-2 text-base font-semibold text-blue-700 transition-colors hover:border-blue-400 hover:bg-blue-50 hover:text-blue-800"
                       >
                         {post.theme}
                       </button>

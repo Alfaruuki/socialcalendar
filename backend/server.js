@@ -39,6 +39,26 @@ function isValidEmail(email) {
   return /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)
 }
 
+function parseOptionalProjectId(value) {
+  if (value === undefined || value === null || value === "") {
+    return null
+  }
+
+  const projectId = Number(value)
+  return Number.isInteger(projectId) && projectId > 0 ? projectId : null
+}
+
+function serializeProjectCalendar(row) {
+  return {
+    id: row.id,
+    projectName: row.project_name,
+    brandMessage: row.brand_message,
+    themePlans: Array.isArray(row.theme_plans) ? row.theme_plans : [],
+    createdAt: row.created_at,
+    updatedAt: row.updated_at,
+  }
+}
+
 app.use(
   cors({
     origin: corsOrigins,
@@ -198,14 +218,93 @@ app.get("/api/auth/me", async (request, response) => {
   }
 })
 
+app.get("/api/project-calendars", async (_request, response) => {
+  try {
+    const result = await query(
+      `
+        SELECT id, project_name, brand_message, theme_plans, created_at, updated_at
+        FROM project_calendars
+        ORDER BY created_at DESC
+      `
+    )
+
+    response.json({ items: result.rows.map(serializeProjectCalendar) })
+  } catch (error) {
+    response.status(500).json({
+      error: error instanceof Error ? error.message : "Unable to fetch project calendars",
+    })
+  }
+})
+
+app.get("/api/project-calendars/:id", async (request, response) => {
+  try {
+    const projectId = Number(request.params.id)
+    if (!Number.isInteger(projectId) || projectId <= 0) {
+      return response.status(400).json({ error: "Invalid project calendar id" })
+    }
+
+    const result = await query(
+      `
+        SELECT id, project_name, brand_message, theme_plans, created_at, updated_at
+        FROM project_calendars
+        WHERE id = $1
+      `,
+      [projectId]
+    )
+
+    if (result.rowCount === 0) {
+      return response.status(404).json({ error: "Project calendar not found" })
+    }
+
+    response.json({ project: serializeProjectCalendar(result.rows[0]) })
+  } catch (error) {
+    response.status(500).json({
+      error: error instanceof Error ? error.message : "Unable to fetch project calendar",
+    })
+  }
+})
+
+app.post("/api/project-calendars", async (request, response) => {
+  try {
+    const projectName = String(request.body?.projectName || "").trim()
+    const brandMessage = String(request.body?.brandMessage || "").trim()
+    const themePlans = Array.isArray(request.body?.themePlans) ? request.body.themePlans : []
+
+    if (!projectName) {
+      return response.status(400).json({ error: "projectName is required" })
+    }
+
+    const created = await query(
+      `
+        INSERT INTO project_calendars (project_name, brand_message, theme_plans)
+        VALUES ($1, $2, $3::jsonb)
+        RETURNING id, project_name, brand_message, theme_plans, created_at, updated_at
+      `,
+      [projectName, brandMessage, JSON.stringify(themePlans)]
+    )
+
+    response.status(201).json({ project: serializeProjectCalendar(created.rows[0]) })
+  } catch (error) {
+    response.status(500).json({
+      error: error instanceof Error ? error.message : "Unable to create project calendar",
+    })
+  }
+})
+
 app.get("/api/posts", async (_request, response) => {
   try {
+    const projectId = parseOptionalProjectId(_request.query?.projectId)
+
     const result = await query(
       `
         SELECT id, day, date_label, theme, format, message, status, created_at, updated_at
         FROM schedule_posts
-        ORDER BY created_at DESC
+        WHERE ($1::integer IS NULL AND project_calendar_id IS NULL)
+           OR project_calendar_id = $1
+        ORDER BY created_at ASC
       `
+      ,
+      [projectId]
     )
 
     response.json({ items: result.rows })
@@ -219,6 +318,7 @@ app.get("/api/posts", async (_request, response) => {
 app.put("/api/posts/replace", async (request, response) => {
   try {
     const items = Array.isArray(request.body?.items) ? request.body.items : null
+    const projectId = parseOptionalProjectId(request.body?.projectCalendarId)
 
     if (!items) {
       return response.status(400).json({ error: "items array is required" })
@@ -228,7 +328,11 @@ app.put("/api/posts/replace", async (request, response) => {
 
     try {
       await client.query("BEGIN")
-      await client.query("DELETE FROM schedule_posts")
+      if (projectId) {
+        await client.query("DELETE FROM schedule_posts WHERE project_calendar_id = $1", [projectId])
+      } else {
+        await client.query("DELETE FROM schedule_posts WHERE project_calendar_id IS NULL")
+      }
 
       for (const item of items) {
         const day = item.day
@@ -245,10 +349,10 @@ app.put("/api/posts/replace", async (request, response) => {
 
         await client.query(
           `
-            INSERT INTO schedule_posts (day, date_label, theme, format, message, status)
-            VALUES ($1, $2, $3, $4, $5, $6)
+            INSERT INTO schedule_posts (project_calendar_id, day, date_label, theme, format, message, status)
+            VALUES ($1, $2, $3, $4, $5, $6, $7)
           `,
-          [day, dateLabel, theme, format, message, status]
+          [projectId, day, dateLabel, theme, format, message, status]
         )
       }
 
@@ -264,8 +368,12 @@ app.put("/api/posts/replace", async (request, response) => {
       `
         SELECT id, day, date_label, theme, format, message, status, created_at, updated_at
         FROM schedule_posts
+        WHERE ($1::integer IS NULL AND project_calendar_id IS NULL)
+           OR project_calendar_id = $1
         ORDER BY id ASC
       `
+      ,
+      [projectId]
     )
 
     response.json({ items: result.rows })
@@ -296,7 +404,16 @@ app.get("/api/repository-items", async (_request, response) => {
 
 app.post("/api/posts", async (request, response) => {
   try {
-    const { day, dateLabel, theme, format, message = "", status = "pending" } = request.body || {}
+    const {
+      day,
+      dateLabel,
+      theme,
+      format,
+      message = "",
+      status = "pending",
+      projectCalendarId,
+    } = request.body || {}
+    const normalizedProjectId = parseOptionalProjectId(projectCalendarId)
 
     if (!day || !dateLabel || !theme || !format) {
       return response.status(400).json({
@@ -306,11 +423,11 @@ app.post("/api/posts", async (request, response) => {
 
     const result = await query(
       `
-        INSERT INTO schedule_posts (day, date_label, theme, format, message, status)
-        VALUES ($1, $2, $3, $4, $5, $6)
-        RETURNING id, day, date_label, theme, format, message, status, created_at, updated_at
+        INSERT INTO schedule_posts (project_calendar_id, day, date_label, theme, format, message, status)
+        VALUES ($1, $2, $3, $4, $5, $6, $7)
+        RETURNING id, project_calendar_id, day, date_label, theme, format, message, status, created_at, updated_at
       `,
-      [day, dateLabel, theme, format, message, status]
+      [normalizedProjectId, day, dateLabel, theme, format, message, status]
     )
 
     response.status(201).json({ item: result.rows[0] })

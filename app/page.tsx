@@ -41,10 +41,11 @@ import { ExecutionTracker } from "../components/execution-tracker"
 import { ScheduleTable } from "../components/schedule-table"
 import { SidebarNav } from "@/components/sidebar-nav"
 import { WeeklyWorkflow } from "@/components/weekly-workflow"
-import { ThemeDetails } from "@/components/theme-details"
+import { ThemeCarousel } from "@/components/theme-carousel"
 import { MonthlyCalendar } from "@/components/monthly-calendar"
 import { ContentRepository } from "@/components/content-repository"
 import { SocialUpdatesTable } from "@/components/social-updates-table"
+import { AuthHeaderAction } from "@/components/auth-header-action"
 
 type TabKey =
   | "guide"
@@ -441,13 +442,13 @@ const socialTabConfig: Record<
 }
 
 type PageProps = {
-  searchParams: Promise<{ tab?: string }>
+  searchParams: Promise<{ tab?: string; projectId?: string }>
 }
 
 export default async function Home({ searchParams }: PageProps) {
   const cookieStore = await cookies()
   const isAuthenticated = Boolean(cookieStore.get("smcc_auth_token")?.value)
-  const tab = (await searchParams).tab
+  const { tab, projectId } = await searchParams
 
   const validTabs: TabKey[] = isAuthenticated
     ? [
@@ -482,7 +483,7 @@ export default async function Home({ searchParams }: PageProps) {
 
   return (
     <main className="flex min-h-screen bg-slate-50">
-      <SidebarNav tabs={sidebarTabs} activeTab={activeTab} />
+      <SidebarNav tabs={sidebarTabs} activeTab={activeTab} currentProjectId={projectId ?? null} />
 
       <div className="min-w-0 flex-1">
         <header className="bg-gradient-to-r from-blue-700 to-indigo-600 px-6 py-5 text-white">
@@ -494,9 +495,13 @@ export default async function Home({ searchParams }: PageProps) {
               </p>
             </div>
             <div className="flex items-center gap-3">
-              <Button asChild className="h-10 bg-white text-blue-700 hover:bg-blue-50">
-                <Link href="/login">Login</Link>
-              </Button>
+              {isAuthenticated ? (
+                <AuthHeaderAction />
+              ) : (
+                <Button asChild className="h-10 bg-white text-blue-700 hover:bg-blue-50">
+                  <Link href="/login">LOGIN</Link>
+                </Button>
+              )}
               <Megaphone className="mt-1 hidden size-8 text-blue-100 sm:block" />
             </div>
           </div>
@@ -732,6 +737,7 @@ export default async function Home({ searchParams }: PageProps) {
           <ScheduleTable
             initialPosts={schedulePosts}
             weekStartDateISO={mondayDate.toISOString()}
+            projectId={projectId ?? null}
           />
         </section>
       )}
@@ -751,7 +757,7 @@ export default async function Home({ searchParams }: PageProps) {
         </section>
       )}
 
-      {activeTab === "themes" && <ThemeDetails />}
+      {activeTab === "themes" && <ThemeCarousel currentProjectId={projectId ?? null} />}
 
       {activeTab === "monthly" && (
         <section className="mx-auto flex w-full max-w-7xl flex-col gap-6 px-4 py-8">
