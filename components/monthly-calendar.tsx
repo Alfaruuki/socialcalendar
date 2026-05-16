@@ -14,6 +14,10 @@ type SchedulePost = {
   status: "pending" | "available"
 }
 
+type MonthlyCalendarProps = {
+  projectId?: string | null
+}
+
 // Parse a formatted date string like "14th May, 2026" into { day, month, year }
 function parseDateString(dateStr: string): { day: number; month: number; year: number } | null {
   const match = dateStr.match(/^(\d+)[a-z]{2}\s+(\w+),?\s+(\d{4})$/)
@@ -35,14 +39,18 @@ const MONTH_NAMES = [
   "July", "August", "September", "October", "November", "December",
 ]
 
-export function MonthlyCalendar() {
+export function MonthlyCalendar({ projectId = null }: MonthlyCalendarProps) {
   const [schedulePosts, setSchedulePosts] = useState<SchedulePost[]>([])
   const [viewYear, setViewYear] = useState(2026)
   const [viewMonth, setViewMonth] = useState(5) // 1-indexed, May = 5
 
   useEffect(() => {
     const load = () => {
-      backendFetch("/api/posts")
+      const endpoint = projectId
+        ? `/api/posts?projectId=${encodeURIComponent(projectId)}`
+        : "/api/posts"
+
+      backendFetch(endpoint)
         .then(async (response) => {
           const data = (await response.json()) as {
             items?: Array<{
@@ -77,7 +85,7 @@ export function MonthlyCalendar() {
     }
 
     load()
-  }, [])
+  }, [projectId])
 
   const goToPrev = () => {
     if (viewMonth === 1) { setViewMonth(12); setViewYear((y) => y - 1) }
@@ -91,7 +99,7 @@ export function MonthlyCalendar() {
   // Build a map: day number → posts with content (available) for this month
   const postsByDay = new Map<number, SchedulePost[]>()
   for (const post of schedulePosts) {
-    if (post.status !== "available") continue
+    if (!post.message.trim()) continue
     const parsed = parseDateString(post.date)
     if (!parsed) continue
     if (parsed.month !== viewMonth || parsed.year !== viewYear) continue

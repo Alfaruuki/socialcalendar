@@ -48,6 +48,39 @@ function parseOptionalProjectId(value) {
   return Number.isInteger(projectId) && projectId > 0 ? projectId : null
 }
 
+function getAuthenticatedUserId(request, response) {
+  try {
+    const token = parseBearerToken(request.headers.authorization)
+    if (!token) {
+      response.status(401).json({ error: "Missing bearer token" })
+      return null
+    }
+
+    const payload = jwt.verify(token, jwtSecret)
+    const userId = Number(payload?.sub)
+
+    if (!userId) {
+      response.status(401).json({ error: "Invalid token" })
+      return null
+    }
+
+    return userId
+  } catch {
+    response.status(401).json({ error: "Invalid or expired token" })
+    return null
+  }
+}
+
+async function hasProjectAccess(userId, projectId) {
+  const result = await query(
+    `SELECT 1 FROM project_calendars WHERE id = $1 AND (user_id = $2 OR user_id IS NULL)
+     UNION
+     SELECT 1 FROM project_members WHERE project_calendar_id = $1 AND user_id = $2 AND status = 'accepted'`,
+    [projectId, userId]
+  )
+  return result.rowCount > 0
+}
+
 function serializeProjectCalendar(row) {
   return {
     id: row.id,
@@ -220,12 +253,24 @@ app.get("/api/auth/me", async (request, response) => {
 
 app.get("/api/project-calendars", async (_request, response) => {
   try {
+    const userId = getAuthenticatedUserId(_request, response)
+    if (!userId) {
+      return
+    }
+
     const result = await query(
       `
         SELECT id, project_name, brand_message, theme_plans, created_at, updated_at
         FROM project_calendars
+        WHERE user_id = $1
+           OR user_id IS NULL
+           OR id IN (
+             SELECT project_calendar_id FROM project_members
+             WHERE user_id = $1 AND status = 'accepted'
+           )
         ORDER BY created_at DESC
-      `
+      `,
+      [userId]
     )
 
     response.json({ items: result.rows.map(serializeProjectCalendar) })
@@ -238,9 +283,19 @@ app.get("/api/project-calendars", async (_request, response) => {
 
 app.get("/api/project-calendars/:id", async (request, response) => {
   try {
+    const userId = getAuthenticatedUserId(request, response)
+    if (!userId) {
+      return
+    }
+
     const projectId = Number(request.params.id)
     if (!Number.isInteger(projectId) || projectId <= 0) {
       return response.status(400).json({ error: "Invalid project calendar id" })
+    }
+
+    const access = await hasProjectAccess(userId, projectId)
+    if (!access) {
+      return response.status(404).json({ error: "Project calendar not found" })
     }
 
     const result = await query(
@@ -266,6 +321,11 @@ app.get("/api/project-calendars/:id", async (request, response) => {
 
 app.post("/api/project-calendars", async (request, response) => {
   try {
+    const userId = getAuthenticatedUserId(request, response)
+    if (!userId) {
+      return
+    }
+
     const projectName = String(request.body?.projectName || "").trim()
     const brandMessage = String(request.body?.brandMessage || "").trim()
     const themePlans = Array.isArray(request.body?.themePlans) ? request.body.themePlans : []
@@ -276,11 +336,11 @@ app.post("/api/project-calendars", async (request, response) => {
 
     const created = await query(
       `
-        INSERT INTO project_calendars (project_name, brand_message, theme_plans)
-        VALUES ($1, $2, $3::jsonb)
+        INSERT INTO project_calendars (user_id, project_name, brand_message, theme_plans)
+        VALUES ($1, $2, $3, $4::jsonb)
         RETURNING id, project_name, brand_message, theme_plans, created_at, updated_at
       `,
-      [projectName, brandMessage, JSON.stringify(themePlans)]
+      [userId, projectName, brandMessage, JSON.stringify(themePlans)]
     )
 
     response.status(201).json({ project: serializeProjectCalendar(created.rows[0]) })
@@ -293,18 +353,63 @@ app.post("/api/project-calendars", async (request, response) => {
 
 app.get("/api/posts", async (_request, response) => {
   try {
+    const userId = getAuthenticatedUserId(_request, response)
+    if (!userId) {
+      return
+    }
+
     const projectId = parseOptionalProjectId(_request.query?.projectId)
 
+    if (projectId) {
+      const access = await hasProjectAccess(userId, projectId)
+      if (!access) return response.status(403).json({ error: "Access denied" })
+
+      const result = await query(
+        `SELECT sp.id,
+                sp.day,
+                sp.date_label,
+                sp.theme,
+                sp.format,
+                sp.message,
+                sp.status,
+                sp.hook_checked,
+                sp.value_checked,
+                sp.cta_checked,
+                sp.format_fit_checked,
+                sp.created_at,
+                sp.updated_at,
+                sp.user_id AS planner_user_id,
+                COALESCE(u.full_name, u.email, 'Unknown') AS planner_name
+         FROM schedule_posts sp
+         LEFT JOIN users u ON u.id = sp.user_id
+         WHERE sp.project_calendar_id = $1
+         ORDER BY sp.created_at ASC`,
+        [projectId]
+      )
+      return response.json({ items: result.rows })
+    }
+
     const result = await query(
-      `
-        SELECT id, day, date_label, theme, format, message, status, created_at, updated_at
-        FROM schedule_posts
-        WHERE ($1::integer IS NULL AND project_calendar_id IS NULL)
-           OR project_calendar_id = $1
-        ORDER BY created_at ASC
-      `
-      ,
-      [projectId]
+      `SELECT sp.id,
+              sp.day,
+              sp.date_label,
+              sp.theme,
+              sp.format,
+              sp.message,
+              sp.status,
+              sp.hook_checked,
+              sp.value_checked,
+              sp.cta_checked,
+              sp.format_fit_checked,
+              sp.created_at,
+              sp.updated_at,
+              sp.user_id AS planner_user_id,
+              COALESCE(u.full_name, u.email, 'Unknown') AS planner_name
+       FROM schedule_posts sp
+       LEFT JOIN users u ON u.id = sp.user_id
+       WHERE sp.user_id = $1 AND sp.project_calendar_id IS NULL
+       ORDER BY sp.created_at ASC`,
+      [userId]
     )
 
     response.json({ items: result.rows })
@@ -317,6 +422,11 @@ app.get("/api/posts", async (_request, response) => {
 
 app.put("/api/posts/replace", async (request, response) => {
   try {
+    const userId = getAuthenticatedUserId(request, response)
+    if (!userId) {
+      return
+    }
+
     const items = Array.isArray(request.body?.items) ? request.body.items : null
     const projectId = parseOptionalProjectId(request.body?.projectCalendarId)
 
@@ -324,14 +434,20 @@ app.put("/api/posts/replace", async (request, response) => {
       return response.status(400).json({ error: "items array is required" })
     }
 
+    if (projectId) {
+      const access = await hasProjectAccess(userId, projectId)
+      if (!access) return response.status(403).json({ error: "Access denied" })
+    }
+
     const client = await pool.connect()
 
     try {
       await client.query("BEGIN")
       if (projectId) {
+        // Shared project: replace all posts for the project regardless of user_id
         await client.query("DELETE FROM schedule_posts WHERE project_calendar_id = $1", [projectId])
       } else {
-        await client.query("DELETE FROM schedule_posts WHERE project_calendar_id IS NULL")
+        await client.query("DELETE FROM schedule_posts WHERE user_id = $1 AND project_calendar_id IS NULL", [userId])
       }
 
       for (const item of items) {
@@ -341,6 +457,10 @@ app.put("/api/posts/replace", async (request, response) => {
         const format = item.format
         const message = item.message ?? ""
         const status = item.status ?? (message.trim() ? "available" : "pending")
+        const hookChecked = Boolean(item.hookChecked)
+        const valueChecked = Boolean(item.valueChecked)
+        const ctaChecked = Boolean(item.ctaChecked)
+        const formatFitChecked = Boolean(item.formatFitChecked)
 
         if (!day || !dateLabel || !theme || !format) {
           await client.query("ROLLBACK")
@@ -349,10 +469,36 @@ app.put("/api/posts/replace", async (request, response) => {
 
         await client.query(
           `
-            INSERT INTO schedule_posts (project_calendar_id, day, date_label, theme, format, message, status)
-            VALUES ($1, $2, $3, $4, $5, $6, $7)
+            INSERT INTO schedule_posts (
+              user_id,
+              project_calendar_id,
+              day,
+              date_label,
+              theme,
+              format,
+              message,
+              status,
+              hook_checked,
+              value_checked,
+              cta_checked,
+              format_fit_checked
+            )
+            VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12)
           `,
-          [projectId, day, dateLabel, theme, format, message, status]
+          [
+            userId,
+            projectId,
+            day,
+            dateLabel,
+            theme,
+            format,
+            message,
+            status,
+            hookChecked,
+            valueChecked,
+            ctaChecked,
+            formatFitChecked,
+          ]
         )
       }
 
@@ -366,14 +512,29 @@ app.put("/api/posts/replace", async (request, response) => {
 
     const result = await query(
       `
-        SELECT id, day, date_label, theme, format, message, status, created_at, updated_at
-        FROM schedule_posts
-        WHERE ($1::integer IS NULL AND project_calendar_id IS NULL)
-           OR project_calendar_id = $1
-        ORDER BY id ASC
-      `
-      ,
-      [projectId]
+        SELECT sp.id,
+               sp.day,
+               sp.date_label,
+               sp.theme,
+               sp.format,
+               sp.message,
+               sp.status,
+               sp.hook_checked,
+               sp.value_checked,
+               sp.cta_checked,
+               sp.format_fit_checked,
+               sp.created_at,
+               sp.updated_at,
+               sp.user_id AS planner_user_id,
+               COALESCE(u.full_name, u.email, 'Unknown') AS planner_name
+        FROM schedule_posts sp
+        LEFT JOIN users u ON u.id = sp.user_id
+        WHERE sp.user_id = $2
+          AND ((($1::integer IS NULL) AND sp.project_calendar_id IS NULL)
+            OR sp.project_calendar_id = $1)
+        ORDER BY sp.id ASC
+      `,
+      [projectId, userId]
     )
 
     response.json({ items: result.rows })
@@ -404,6 +565,11 @@ app.get("/api/repository-items", async (_request, response) => {
 
 app.post("/api/posts", async (request, response) => {
   try {
+    const userId = getAuthenticatedUserId(request, response)
+    if (!userId) {
+      return
+    }
+
     const {
       day,
       dateLabel,
@@ -412,6 +578,10 @@ app.post("/api/posts", async (request, response) => {
       message = "",
       status = "pending",
       projectCalendarId,
+      hookChecked = false,
+      valueChecked = false,
+      ctaChecked = false,
+      formatFitChecked = false,
     } = request.body || {}
     const normalizedProjectId = parseOptionalProjectId(projectCalendarId)
 
@@ -423,11 +593,38 @@ app.post("/api/posts", async (request, response) => {
 
     const result = await query(
       `
-        INSERT INTO schedule_posts (project_calendar_id, day, date_label, theme, format, message, status)
-        VALUES ($1, $2, $3, $4, $5, $6, $7)
-        RETURNING id, project_calendar_id, day, date_label, theme, format, message, status, created_at, updated_at
+        INSERT INTO schedule_posts (
+          user_id,
+          project_calendar_id,
+          day,
+          date_label,
+          theme,
+          format,
+          message,
+          status,
+          hook_checked,
+          value_checked,
+          cta_checked,
+          format_fit_checked
+        )
+        VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12)
+        RETURNING id, user_id, project_calendar_id, day, date_label, theme, format, message, status,
+                  hook_checked, value_checked, cta_checked, format_fit_checked, created_at, updated_at
       `,
-      [normalizedProjectId, day, dateLabel, theme, format, message, status]
+      [
+        userId,
+        normalizedProjectId,
+        day,
+        dateLabel,
+        theme,
+        format,
+        message,
+        status,
+        Boolean(hookChecked),
+        Boolean(valueChecked),
+        Boolean(ctaChecked),
+        Boolean(formatFitChecked),
+      ]
     )
 
     response.status(201).json({ item: result.rows[0] })
@@ -440,12 +637,17 @@ app.post("/api/posts", async (request, response) => {
 
 app.delete("/api/posts/:id", async (request, response) => {
   try {
+    const userId = getAuthenticatedUserId(request, response)
+    if (!userId) {
+      return
+    }
+
     const id = Number(request.params.id)
     if (Number.isNaN(id)) {
       return response.status(400).json({ error: "Invalid post id" })
     }
 
-    const result = await query("DELETE FROM schedule_posts WHERE id = $1 RETURNING id", [id])
+    const result = await query("DELETE FROM schedule_posts WHERE id = $1 AND user_id = $2 RETURNING id", [id, userId])
     if (result.rowCount === 0) {
       return response.status(404).json({ error: "Post not found" })
     }
@@ -455,6 +657,161 @@ app.delete("/api/posts/:id", async (request, response) => {
     response.status(500).json({
       error: error instanceof Error ? error.message : "Unable to delete post",
     })
+  }
+})
+
+// ── Team / Invite endpoints ──────────────────────────────────────────────────
+
+app.post("/api/project-calendars/:id/invite", async (request, response) => {
+  try {
+    const userId = getAuthenticatedUserId(request, response)
+    if (!userId) return
+
+    const projectId = Number(request.params.id)
+    if (!Number.isInteger(projectId) || projectId <= 0) {
+      return response.status(400).json({ error: "Invalid project id" })
+    }
+
+    // Only the owner can invite
+    const project = await query(
+      "SELECT id, project_name FROM project_calendars WHERE id = $1 AND user_id = $2",
+      [projectId, userId]
+    )
+    if (project.rowCount === 0) {
+      return response.status(403).json({ error: "Only the project owner can invite members" })
+    }
+
+    const inviteeEmail = String(request.body?.email || "").trim().toLowerCase()
+    const crypto = require("crypto")
+    const token = crypto.randomBytes(24).toString("hex")
+
+    const result = await query(
+      `INSERT INTO project_members (project_calendar_id, inviter_user_id, invitee_email, token)
+       VALUES ($1, $2, $3, $4)
+       RETURNING id, token`,
+      [projectId, userId, inviteeEmail, token]
+    )
+
+    response.status(201).json({
+      token: result.rows[0].token,
+      projectName: project.rows[0].project_name,
+    })
+  } catch (error) {
+    response.status(500).json({ error: error instanceof Error ? error.message : "Unable to create invite" })
+  }
+})
+
+app.get("/api/invites/:token", async (request, response) => {
+  try {
+    const { token } = request.params
+    const result = await query(
+      `SELECT pm.id, pm.status, pm.invitee_email, pc.project_name, u.full_name AS inviter_name
+       FROM project_members pm
+       JOIN project_calendars pc ON pc.id = pm.project_calendar_id
+       JOIN users u ON u.id = pm.inviter_user_id
+       WHERE pm.token = $1`,
+      [token]
+    )
+    if (result.rowCount === 0) {
+      return response.status(404).json({ error: "Invite not found or expired" })
+    }
+    const row = result.rows[0]
+    response.json({
+      id: row.id,
+      status: row.status,
+      projectName: row.project_name,
+      inviterName: row.inviter_name,
+      inviteeEmail: row.invitee_email,
+    })
+  } catch (error) {
+    response.status(500).json({ error: error instanceof Error ? error.message : "Unable to fetch invite" })
+  }
+})
+
+app.post("/api/invites/:token/accept", async (request, response) => {
+  try {
+    const userId = getAuthenticatedUserId(request, response)
+    if (!userId) return
+
+    const { token } = request.params
+    const result = await query(
+      `SELECT pm.id, pm.status, pm.project_calendar_id, pc.project_name
+       FROM project_members pm
+       JOIN project_calendars pc ON pc.id = pm.project_calendar_id
+       WHERE pm.token = $1`,
+      [token]
+    )
+    if (result.rowCount === 0) {
+      return response.status(404).json({ error: "Invite not found or expired" })
+    }
+    const member = result.rows[0]
+    if (member.status === "accepted") {
+      return response.json({ ok: true, projectId: member.project_calendar_id, projectName: member.project_name, alreadyAccepted: true })
+    }
+    await query(
+      `UPDATE project_members SET user_id = $1, status = 'accepted', updated_at = NOW() WHERE token = $2`,
+      [userId, token]
+    )
+    response.json({ ok: true, projectId: member.project_calendar_id, projectName: member.project_name })
+  } catch (error) {
+    response.status(500).json({ error: error instanceof Error ? error.message : "Unable to accept invite" })
+  }
+})
+
+app.get("/api/project-calendars/:id/members", async (request, response) => {
+  try {
+    const userId = getAuthenticatedUserId(request, response)
+    if (!userId) return
+
+    const projectId = Number(request.params.id)
+    const access = await hasProjectAccess(userId, projectId)
+    if (!access) return response.status(403).json({ error: "Access denied" })
+
+    const result = await query(
+      `SELECT pm.id, pm.invitee_email, pm.status, pm.token, pm.created_at,
+              u.full_name, u.email AS user_email
+       FROM project_members pm
+       LEFT JOIN users u ON u.id = pm.user_id
+       WHERE pm.project_calendar_id = $1
+       ORDER BY pm.created_at DESC`,
+      [projectId]
+    )
+    response.json({
+      members: result.rows.map((r) => ({
+        id: r.id,
+        inviteeEmail: r.invitee_email,
+        status: r.status,
+        token: r.token,
+        createdAt: r.created_at,
+        fullName: r.full_name || null,
+        userEmail: r.user_email || null,
+      })),
+    })
+  } catch (error) {
+    response.status(500).json({ error: error instanceof Error ? error.message : "Unable to fetch members" })
+  }
+})
+
+app.delete("/api/project-calendars/:id/members/:memberId", async (request, response) => {
+  try {
+    const userId = getAuthenticatedUserId(request, response)
+    if (!userId) return
+
+    const projectId = Number(request.params.id)
+    const memberId = Number(request.params.memberId)
+
+    // Only the owner can remove members
+    const project = await query(
+      "SELECT id FROM project_calendars WHERE id = $1 AND user_id = $2",
+      [projectId, userId]
+    )
+    if (project.rowCount === 0) {
+      return response.status(403).json({ error: "Only the project owner can remove members" })
+    }
+    await query("DELETE FROM project_members WHERE id = $1 AND project_calendar_id = $2", [memberId, projectId])
+    response.json({ ok: true })
+  } catch (error) {
+    response.status(500).json({ error: error instanceof Error ? error.message : "Unable to remove member" })
   }
 })
 

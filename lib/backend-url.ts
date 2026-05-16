@@ -3,5 +3,17 @@ export const BACKEND_URL =
 
 export const backendFetch = (path: string, init?: RequestInit) => {
   const normalizedPath = path.startsWith("/") ? path : `/${path}`
-  return fetch(`${BACKEND_URL}${normalizedPath}`, init)
+  const headers = new Headers(init?.headers)
+
+  if (typeof window !== "undefined") {
+    const token = window.localStorage.getItem("smcc_session_token")
+    if (token && !headers.has("Authorization")) {
+      headers.set("Authorization", `Bearer ${token}`)
+    }
+  }
+
+  return fetch(`${BACKEND_URL}${normalizedPath}`, {
+    ...init,
+    headers,
+  })
 }

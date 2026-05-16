@@ -3,6 +3,7 @@
 import { useEffect, useState } from "react"
 import Link from "next/link"
 import {
+  BarChart3,
   BookOpen,
   CalendarDays,
   ChevronLeft,
@@ -37,6 +38,7 @@ type ProjectCalendarItem = {
 
 const iconMap: Record<string, LucideIcon> = {
   guide: BookOpen,
+  analytics: BarChart3,
   weekly: ListChecks,
   schedule: LayoutDashboard,
   monthly: CalendarDays,

@@ -37,10 +37,15 @@ type SchedulePost = {
   format: string
   message: string
   status: "pending" | "available"
+  hookChecked: boolean
+  valueChecked: boolean
+  ctaChecked: boolean
+  formatFitChecked: boolean
 }
 
 type ContentRepositoryProps = {
   initialItems: RepositoryItem[]
+  projectId?: string | null
 }
 
 const parseScheduleDate = (value: string): Date | null => {
@@ -55,13 +60,18 @@ const parseScheduleDate = (value: string): Date | null => {
   return Number.isNaN(parsed.getTime()) ? null : parsed
 }
 
-export function ContentRepository({ initialItems }: ContentRepositoryProps) {
+export function ContentRepository({ initialItems, projectId = null }: ContentRepositoryProps) {
   const [schedulePosts, setSchedulePosts] = useState<SchedulePost[]>([])
+  const [readyOnly, setReadyOnly] = useState(false)
 
   useEffect(() => {
     const loadScheduledPosts = () => {
       try {
-        backendFetch("/api/posts")
+        const endpoint = projectId
+          ? `/api/posts?projectId=${encodeURIComponent(projectId)}`
+          : "/api/posts"
+
+        backendFetch(endpoint)
           .then(async (response) => {
             const data = (await response.json()) as {
               items?: Array<{
@@ -72,6 +82,14 @@ export function ContentRepository({ initialItems }: ContentRepositoryProps) {
                 format: string
                 message: string
                 status: SchedulePost["status"]
+                hook_checked?: boolean
+                value_checked?: boolean
+                cta_checked?: boolean
+                format_fit_checked?: boolean
+                hookChecked?: boolean
+                valueChecked?: boolean
+                ctaChecked?: boolean
+                formatFitChecked?: boolean
               }>
             }
 
@@ -88,6 +106,10 @@ export function ContentRepository({ initialItems }: ContentRepositoryProps) {
                     format: item.format,
                     message: item.message,
                     status: item.status ?? "pending",
+                    hookChecked: item.hook_checked ?? item.hookChecked ?? false,
+                    valueChecked: item.value_checked ?? item.valueChecked ?? false,
+                    ctaChecked: item.cta_checked ?? item.ctaChecked ?? false,
+                    formatFitChecked: item.format_fit_checked ?? item.formatFitChecked ?? false,
                   }))
                 : []
             )
@@ -104,14 +126,15 @@ export function ContentRepository({ initialItems }: ContentRepositoryProps) {
     return () => {
       window.clearInterval(intervalId)
     }
-  }, [])
+  }, [projectId])
 
   const archivedScheduledItems = useMemo<RepositoryItem[]>(() => {
-    const today = new Date()
-    const startOfToday = new Date(today.getFullYear(), today.getMonth(), today.getDate())
+    const qualityScore = (post: SchedulePost) =>
+      [post.hookChecked, post.valueChecked, post.ctaChecked, post.formatFitChecked].filter(Boolean).length
 
     return schedulePosts
-      .filter((post) => post.status === "available" && post.message.trim().length > 0)
+      .filter((post) => post.message.trim().length > 0)
+      .filter((post) => (readyOnly ? qualityScore(post) >= 4 : true))
       .map((post) => {
         const parsedDate = parseScheduleDate(post.date)
         return {
@@ -119,8 +142,7 @@ export function ContentRepository({ initialItems }: ContentRepositoryProps) {
           parsedDate,
         }
       })
-      .filter(({ parsedDate }) => parsedDate && parsedDate < startOfToday)
-      .sort((a, b) => (b.parsedDate?.getTime() ?? 0) - (a.parsedDate?.getTime() ?? 0))
+      .sort((a, b) => (a.parsedDate?.getTime() ?? 0) - (b.parsedDate?.getTime() ?? 0))
       .map(({ post }) => ({
         type: "Scheduled Post",
         title: `${post.theme} (${post.day})`,
@@ -151,6 +173,17 @@ export function ContentRepository({ initialItems }: ContentRepositoryProps) {
         <Button className="h-11 px-5 text-lg">
           <Plus className="mr-1 size-5" />
           Add Content
+        </Button>
+      </div>
+
+      <div className="flex items-center justify-end gap-2">
+        <Button
+          type="button"
+          variant={readyOnly ? "default" : "outline"}
+          className="h-9"
+          onClick={() => setReadyOnly((prev) => !prev)}
+        >
+          {readyOnly ? "Showing Ready for Publishing" : "Show Ready for Publishing Only"}
         </Button>
       </div>
 
@@ -194,16 +227,16 @@ export function ContentRepository({ initialItems }: ContentRepositoryProps) {
                     className={isArchivedPost ? "bg-emerald-50" : index % 2 === 0 ? "bg-[#fdf4e8]" : "bg-[#faedd7]"}
                   >
                     <TableCell className="px-3 py-3 align-middle">
-                      <Input defaultValue={dayValue} className="h-10 w-full min-w-0 text-sm" />
+                      <Input value={dayValue} readOnly className="h-10 w-full min-w-0 border-slate-300 bg-slate-100 text-sm" />
                     </TableCell>
                     <TableCell className="px-3 py-3 align-middle">
-                      <Input defaultValue={item.expiration} className="h-10 w-full min-w-0 text-sm" />
+                      <Input value={item.expiration} readOnly className="h-10 w-full min-w-0 border-slate-300 bg-slate-100 text-sm" />
                     </TableCell>
                     <TableCell className="px-3 py-3 align-middle">
-                      <Input defaultValue={themeValue} className="h-10 w-full min-w-0 text-sm font-semibold text-blue-700" />
+                      <Input value={themeValue} readOnly className="h-10 w-full min-w-0 border-slate-300 bg-slate-100 text-sm font-semibold text-blue-700" />
                     </TableCell>
                     <TableCell className="px-3 py-3 align-middle">
-                      <Input defaultValue={item.image} className="h-10 w-full min-w-0 text-sm" />
+                      <Input value={item.image} readOnly className="h-10 w-full min-w-0 border-slate-300 bg-slate-100 text-sm" />
                     </TableCell>
                     <TableCell className="px-3 py-3 align-middle">
                       <textarea

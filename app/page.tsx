@@ -40,36 +40,29 @@ import { Input } from "@/components/ui/input"
 import { ExecutionTracker } from "../components/execution-tracker"
 import { ScheduleTable } from "../components/schedule-table"
 import { SidebarNav } from "@/components/sidebar-nav"
-import { WeeklyWorkflow } from "@/components/weekly-workflow"
 import { ThemeCarousel } from "@/components/theme-carousel"
 import { MonthlyCalendar } from "@/components/monthly-calendar"
 import { ContentRepository } from "@/components/content-repository"
-import { SocialUpdatesTable } from "@/components/social-updates-table"
+import { AnalyticsDashboard } from "@/components/analytics-dashboard"
 import { AuthHeaderAction } from "@/components/auth-header-action"
+import { InviteDialog } from "@/components/invite-dialog"
+import { AcceptInviteBanner } from "@/components/accept-invite-banner"
 
 type TabKey =
   | "guide"
-  | "weekly"
+  | "analytics"
   | "schedule"
   | "monthly"
   | "themes"
   | "content"
-  | "x-updates"
-  | "facebook-updates"
-  | "instagram-updates"
-  | "tiktok-updates"
 
 const tabs: Array<{ label: string; key?: TabKey }> = [
   { label: "How To Use This Template", key: "guide" },
+  { label: "Analytics Dashboard", key: "analytics" },
   { label: "Themes", key: "themes" },
   { label: "Schedule", key: "schedule" },
-  { label: "Weekly Workflow", key: "weekly" },
   { label: "Monthly Planning Calendar", key: "monthly" },
   { label: "Content Repository", key: "content" },
-  { label: "Facebook Updates", key: "facebook-updates" },
-  { label: "Instagram Updates", key: "instagram-updates" },
-  { label: "TikTok Updates", key: "tiktok-updates" },
-  { label: "X Updates", key: "x-updates" },
 ]
 
 const featureCards = [
@@ -168,6 +161,10 @@ type SchedulePost = {
   format: string
   message: string
   status: "pending" | "available"
+  hookChecked: boolean
+  valueChecked: boolean
+  ctaChecked: boolean
+  formatFitChecked: boolean
 }
 
 // Get Monday of current week
@@ -198,9 +195,24 @@ const formats = [
 
 const generateWeeklySchedule = (): SchedulePost[] => {
   const posts: SchedulePost[] = []
-  const dayNames = ["Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday"]
+  const dayNames = [
+    "Monday",
+    "Tuesday",
+    "Wednesday",
+    "Thursday",
+    "Friday",
+    "Saturday",
+    "Monday",
+    "Tuesday",
+    "Wednesday",
+    "Thursday",
+    "Friday",
+    "Saturday",
+    "Monday",
+    "Tuesday",
+  ]
 
-  for (let i = 0; i < 6; i++) {
+  for (let i = 0; i < 14; i++) {
     const currentDate = new Date(mondayDate)
     currentDate.setDate(currentDate.getDate() + i)
     
@@ -214,10 +226,14 @@ const generateWeeklySchedule = (): SchedulePost[] => {
     posts.push({
       day: dayNames[i],
       date: dateString,
-      theme: themes[i],
-      format: formats[i],
+      theme: themes[i % themes.length],
+      format: formats[i % formats.length],
       message: "",
       status: "pending",
+      hookChecked: false,
+      valueChecked: false,
+      ctaChecked: false,
+      formatFitChecked: false,
     })
   }
 
@@ -323,32 +339,14 @@ const platformLegend = [
   { name: "YouTube", color: "bg-red-600" },
 ]
 
-const repositoryItems = [
-  {
-    type: "Whitepaper",
-    title: "The Return on Investment of Using Social Automation",
-    link: "https://www.hubspot.com",
-    snippet: "In 2015, an MIT MAS student, Jue Wang, wrote her masters thesis...",
-    image: "TBD",
-    expiration: "N/A",
-  },
-  {
-    type: "Whitepaper",
-    title: "The Ultimate Social Media Holiday Calendar",
-    link: "https://www.hubspot.com",
-    snippet: "Free your social media team for quality over quantity",
-    image: "TBD",
-    expiration: "01/01/2020",
-  },
-  {
-    type: "Whitepaper",
-    title: "HubSpot Social Media Ideas Toolkit",
-    link: "https://www.hubspot.com",
-    snippet: "Spend more time connecting with your audience with...",
-    image: "TBD",
-    expiration: "N/A",
-  },
-]
+const repositoryItems: Array<{
+  type: string
+  title: string
+  link: string
+  snippet: string
+  image: string
+  expiration: string
+}> = []
 
 const xMetrics = [
   { title: "Total Engagement", value: "735", sub: "Avg: 245", icon: TrendingUp, accent: "text-blue-500" },
@@ -393,93 +391,21 @@ const xPostRows = [
   },
 ]
 
-type SocialTabKey = Extract<
-  TabKey,
-  | "x-updates"
-  | "facebook-updates"
-  | "instagram-updates"
-  | "tiktok-updates"
->
-
-const socialTabConfig: Record<
-  SocialTabKey,
-  {
-    label: string
-    description: string
-    bulletColor: string
-    buttonClass: string
-    tableHeaderRowClass: string
-  }
-> = {
-  "x-updates": {
-    label: "X",
-    description: "Track your X posts and performance metrics",
-    bulletColor: "bg-black",
-    buttonClass: "bg-black text-white hover:bg-zinc-800",
-    tableHeaderRowClass: "bg-black hover:bg-black",
-  },
-  "facebook-updates": {
-    label: "Facebook",
-    description: "Track your Facebook posts and performance metrics",
-    bulletColor: "bg-blue-500",
-    buttonClass: "bg-blue-600 text-white hover:bg-blue-700",
-    tableHeaderRowClass: "bg-blue-600 hover:bg-blue-600",
-  },
-  "instagram-updates": {
-    label: "Instagram",
-    description: "Track your Instagram posts and performance metrics",
-    bulletColor: "bg-pink-500",
-    buttonClass: "bg-pink-600 text-white hover:bg-pink-700",
-    tableHeaderRowClass: "bg-pink-600 hover:bg-pink-600",
-  },
-  "tiktok-updates": {
-    label: "TikTok",
-    description: "Track your TikTok posts and performance metrics",
-    bulletColor: "bg-black",
-    buttonClass: "bg-black text-white hover:bg-zinc-800",
-    tableHeaderRowClass: "bg-black hover:bg-black",
-  },
-}
-
 type PageProps = {
-  searchParams: Promise<{ tab?: string; projectId?: string }>
+  searchParams: Promise<{ tab?: string; projectId?: string; theme?: string; invite?: string }>
 }
 
 export default async function Home({ searchParams }: PageProps) {
   const cookieStore = await cookies()
   const isAuthenticated = Boolean(cookieStore.get("smcc_auth_token")?.value)
-  const { tab, projectId } = await searchParams
+  const { tab, projectId, theme, invite } = await searchParams
 
   const validTabs: TabKey[] = isAuthenticated
-    ? [
-        "guide",
-        "schedule",
-        "weekly",
-        "themes",
-        "monthly",
-        "content",
-        "facebook-updates",
-        "instagram-updates",
-        "tiktok-updates",
-        "x-updates",
-      ]
+    ? ["guide", "analytics", "schedule", "themes", "monthly", "content"]
     : ["guide"]
 
   const activeTab: TabKey = (validTabs.includes(tab as TabKey) ? tab : "guide") as TabKey
   const sidebarTabs = isAuthenticated ? tabs : tabs.filter((tabItem) => tabItem.key === "guide")
-
-  const currentSocialTab = ([
-    "facebook-updates",
-    "instagram-updates",
-    "tiktok-updates",
-    "x-updates",
-  ] as const).includes(activeTab as SocialTabKey)
-    ? (activeTab as SocialTabKey)
-    : null
-
-  const socialConfig = currentSocialTab
-    ? socialTabConfig[currentSocialTab]
-    : socialTabConfig["x-updates"]
 
   return (
     <main className="flex min-h-screen bg-slate-50">
@@ -496,7 +422,10 @@ export default async function Home({ searchParams }: PageProps) {
             </div>
             <div className="flex items-center gap-3">
               {isAuthenticated ? (
-                <AuthHeaderAction />
+                <>
+                  <InviteDialog projectId={projectId ?? null} />
+                  <AuthHeaderAction />
+                </>
               ) : (
                 <Button asChild className="h-10 bg-white text-blue-700 hover:bg-blue-50">
                   <Link href="/login">LOGIN</Link>
@@ -506,6 +435,10 @@ export default async function Home({ searchParams }: PageProps) {
             </div>
           </div>
         </header>
+
+      {invite && isAuthenticated && (
+        <AcceptInviteBanner token={invite} />
+      )}
 
       {activeTab === "guide" && (
         <section className="mx-auto flex w-full max-w-6xl flex-col gap-6 px-4 py-8">
@@ -742,147 +675,22 @@ export default async function Home({ searchParams }: PageProps) {
         </section>
       )}
 
-      {activeTab === "weekly" && (
-        <section className="mx-auto flex w-full max-w-7xl flex-col gap-6 px-4 py-8">
-          <div>
-            <h2 className="text-5xl font-bold tracking-tight text-slate-900">
-              Weekly Workflow
-            </h2>
-            <p className="mt-1 text-2xl text-slate-700">
-              Structured execution for Monday planning, weekday tracking, and Friday review.
-            </p>
-          </div>
-
-          <WeeklyWorkflow />
-        </section>
+      {activeTab === "analytics" && (
+        <AnalyticsDashboard projectId={projectId ?? null} />
       )}
 
-      {activeTab === "themes" && <ThemeCarousel currentProjectId={projectId ?? null} />}
+      {activeTab === "themes" && (
+        <ThemeCarousel currentProjectId={projectId ?? null} selectedTheme={theme ?? null} />
+      )}
 
       {activeTab === "monthly" && (
         <section className="mx-auto flex w-full max-w-7xl flex-col gap-6 px-4 py-8">
-          <MonthlyCalendar />
+          <MonthlyCalendar projectId={projectId ?? null} />
         </section>
       )}
 
       {activeTab === "content" && (
-        <ContentRepository initialItems={repositoryItems} />
-      )}
-
-      {currentSocialTab && (
-        <section className="mx-auto flex w-full max-w-7xl flex-col gap-6 px-4 py-8">
-          <div className="flex flex-wrap items-start justify-between gap-4">
-            <div>
-              <h2 className="flex items-center gap-2 text-5xl font-bold tracking-tight text-slate-900">
-                <span className={`inline-block size-4 rounded-sm ${socialConfig.bulletColor}`} />
-                {socialConfig.label} Updates
-              </h2>
-              <p className="mt-1 text-2xl text-slate-600">
-                {socialConfig.description}
-              </p>
-            </div>
-
-            <Button className={`h-11 px-5 text-lg ${socialConfig.buttonClass}`}>
-              <Plus className="mr-1 size-5" />
-              Add Post
-            </Button>
-          </div>
-
-          <div className="grid gap-4 md:grid-cols-2 xl:grid-cols-4">
-            {xMetrics.map(({ title, value, sub, icon: Icon, accent }) => (
-              <Card key={title} className="bg-white">
-                <CardHeader className="gap-2">
-                  <CardTitle className="flex items-center gap-2 text-4xl text-slate-700">
-                    <Icon className={`size-5 ${accent}`} />
-                    {title}
-                  </CardTitle>
-                  <p className="text-6xl font-bold text-slate-900">{value}</p>
-                  {sub ? <p className="text-xl text-slate-500">{sub}</p> : null}
-                </CardHeader>
-              </Card>
-            ))}
-          </div>
-
-          <div className="grid gap-4 lg:grid-cols-2">
-            <Card className="bg-white">
-              <CardHeader>
-                <CardTitle className="text-4xl text-slate-800">Performance Overview</CardTitle>
-              </CardHeader>
-              <CardContent>
-                <div className="h-[220px] rounded-lg border border-slate-200 p-4">
-                  <div className="relative h-full w-full">
-                    <div className="absolute inset-0 grid grid-rows-4 gap-0">
-                      {[0, 1, 2, 3].map((i) => (
-                        <div key={i} className="border-b border-dashed border-slate-300" />
-                      ))}
-                    </div>
-                    <svg viewBox="0 0 400 180" className="relative h-full w-full">
-                      <polyline
-                        fill="none"
-                        stroke="#6366f1"
-                        strokeWidth="3"
-                        points="20,150 200,145 380,152"
-                      />
-                      <circle cx="20" cy="150" r="4" fill="#ffffff" stroke="#6366f1" strokeWidth="2" />
-                      <circle cx="200" cy="145" r="4" fill="#ffffff" stroke="#6366f1" strokeWidth="2" />
-                      <circle cx="380" cy="152" r="4" fill="#ffffff" stroke="#6366f1" strokeWidth="2" />
-                    </svg>
-                  </div>
-                </div>
-                <div className="mt-3 flex items-center justify-center gap-6 text-xl">
-                  <span className="text-blue-500">engagement</span>
-                  <span className="text-emerald-500">reach</span>
-                  <span className="text-violet-500">clicks</span>
-                </div>
-              </CardContent>
-            </Card>
-
-            <Card className="bg-white">
-              <CardHeader>
-                <CardTitle className="text-4xl text-slate-800">Interaction Breakdown</CardTitle>
-              </CardHeader>
-              <CardContent>
-                <div className="flex h-[220px] items-end justify-around rounded-lg border border-slate-200 px-8 pb-6">
-                  {[190, 245, 132].map((height, index) => (
-                    <div key={height} className="flex flex-col items-center gap-2">
-                      <div className="w-16 rounded-t bg-emerald-500" style={{ height }} />
-                      <p className="text-sm text-slate-500">
-                        {["2026-05-10", "2026-05-08", "2026-05-05"][index]}
-                      </p>
-                    </div>
-                  ))}
-                </div>
-                <div className="mt-3 flex items-center justify-center gap-4 text-xl">
-                  <span className="text-red-500">likes</span>
-                  <span className="text-orange-500">comments</span>
-                  <span className="text-emerald-500">shares</span>
-                </div>
-              </CardContent>
-            </Card>
-          </div>
-
-          <Card className="overflow-hidden bg-white p-0">
-            <CardContent className="p-0">
-              <SocialUpdatesTable
-                socialTab={currentSocialTab}
-                tableHeaderRowClass={socialConfig.tableHeaderRowClass}
-                initialRows={xPostRows}
-              />
-            </CardContent>
-          </Card>
-
-          <Card className="border-blue-200 bg-blue-50">
-            <CardHeader>
-              <CardTitle className="text-3xl text-blue-900">Example Posts Included</CardTitle>
-            </CardHeader>
-            <CardContent>
-              <p className="text-xl text-blue-800">
-                We&apos;ve included 3 example posts to help guide your {socialConfig.label} content strategy.
-                Track metrics like engagement, reach, and clicks to understand what resonates.
-              </p>
-            </CardContent>
-          </Card>
-        </section>
+        <ContentRepository initialItems={repositoryItems} projectId={projectId ?? null} />
       )}
       </div>
     </main>

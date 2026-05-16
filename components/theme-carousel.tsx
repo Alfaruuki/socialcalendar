@@ -1,6 +1,6 @@
 "use client"
 
-import { useEffect, useMemo, useRef, useState } from "react"
+import { useEffect, useMemo, useState } from "react"
 import { ChevronLeft, ChevronRight, Loader2 } from "lucide-react"
 
 import { Button } from "@/components/ui/button"
@@ -29,20 +29,22 @@ type ProjectCalendar = {
 
 type ThemeCarouselProps = {
   currentProjectId?: string | null
+  selectedTheme?: string | null
 }
 
 const HOUSERITE_PROJECT_NAME = "Houserite"
 
-export function ThemeCarousel({ currentProjectId = null }: ThemeCarouselProps) {
-  const carouselRef = useRef<HTMLDivElement | null>(null)
+export function ThemeCarousel({ currentProjectId = null, selectedTheme = null }: ThemeCarouselProps) {
   const [project, setProject] = useState<ProjectCalendar | null>(null)
   const [isLoading, setIsLoading] = useState(true)
+  const [currentIndex, setCurrentIndex] = useState(0)
 
-  const scrollCarousel = (direction: "left" | "right") => {
-    const element = carouselRef.current
-    if (!element) return
+  const goPrevious = () => {
+    setCurrentIndex((prev) => (prev > 0 ? prev - 1 : prev))
+  }
 
-    element.scrollBy({ left: direction === "left" ? -380 : 380, behavior: "smooth" })
+  const goNext = (total: number) => {
+    setCurrentIndex((prev) => (prev < total - 1 ? prev + 1 : prev))
   }
 
   useEffect(() => {
@@ -81,6 +83,35 @@ export function ThemeCarousel({ currentProjectId = null }: ThemeCarouselProps) {
   }, [currentProjectId])
 
   const themePlans = useMemo(() => project?.themePlans ?? [], [project])
+  const activeTheme = themePlans[currentIndex]
+
+  useEffect(() => {
+    setCurrentIndex(0)
+  }, [project?.id])
+
+  useEffect(() => {
+    if (!themePlans.length) return
+
+    const normalizedSelectedTheme = selectedTheme?.trim().toLowerCase()
+    if (normalizedSelectedTheme) {
+      const byName = themePlans.findIndex(
+        (theme) => theme.name.trim().toLowerCase() === normalizedSelectedTheme
+      )
+
+      if (byName >= 0) {
+        setCurrentIndex(byName)
+        return
+      }
+    }
+
+    if (typeof window !== "undefined" && window.location.hash) {
+      const hash = decodeURIComponent(window.location.hash.replace(/^#/, "")).toLowerCase()
+      const byId = themePlans.findIndex((theme) => theme.id.toLowerCase() === hash)
+      if (byId >= 0) {
+        setCurrentIndex(byId)
+      }
+    }
+  }, [selectedTheme, themePlans])
 
   return (
     <section className="mx-auto flex w-full max-w-7xl flex-col gap-6 px-4 py-8">
@@ -91,18 +122,21 @@ export function ThemeCarousel({ currentProjectId = null }: ThemeCarouselProps) {
           </h2>
           <p className="mt-2 max-w-3xl text-lg text-slate-600">
             {project
-              ? "Scroll horizontally through each day of the project without moving down the page."
+              ? "View one day at a time and use arrows to move through the weekly theme set."
               : "Load a saved project to see the daily theme carousel."}
           </p>
         </div>
 
         <div className="flex items-center gap-2">
+          <span className="mr-2 text-sm font-medium text-slate-600">
+            {themePlans.length > 0 ? `${currentIndex + 1} / ${themePlans.length}` : "0 / 0"}
+          </span>
           <Button
             type="button"
             variant="outline"
             className="h-10 border-slate-200 bg-white text-slate-700 hover:bg-slate-50"
-            onClick={() => scrollCarousel("left")}
-            disabled={themePlans.length === 0}
+            onClick={goPrevious}
+            disabled={themePlans.length === 0 || currentIndex === 0}
           >
             <ChevronLeft className="size-4" />
           </Button>
@@ -110,8 +144,8 @@ export function ThemeCarousel({ currentProjectId = null }: ThemeCarouselProps) {
             type="button"
             variant="outline"
             className="h-10 border-slate-200 bg-white text-slate-700 hover:bg-slate-50"
-            onClick={() => scrollCarousel("right")}
-            disabled={themePlans.length === 0}
+            onClick={() => goNext(themePlans.length)}
+            disabled={themePlans.length === 0 || currentIndex === themePlans.length - 1}
           >
             <ChevronRight className="size-4" />
           </Button>
@@ -125,62 +159,52 @@ export function ThemeCarousel({ currentProjectId = null }: ThemeCarouselProps) {
             Loading project themes...
           </CardContent>
         </Card>
-      ) : themePlans.length > 0 ? (
-        <div
-          ref={carouselRef}
-          className="flex gap-4 overflow-x-auto pb-4 [scrollbar-width:thin] snap-x snap-mandatory"
-        >
-          {themePlans.map((theme) => (
-            <Card
-              key={theme.id}
-              className="min-w-[340px] max-w-[340px] flex-none snap-start overflow-hidden bg-white"
-            >
-              <CardHeader className="bg-slate-50 pb-3">
-                <div className="rounded-full bg-blue-100 px-3 py-1 text-sm font-semibold text-blue-700 w-fit">
-                  {theme.day}
-                </div>
-                <CardTitle className="mt-3 text-2xl text-slate-900">{theme.name}</CardTitle>
-                <CardDescription className="text-base text-slate-700">{theme.subtitle}</CardDescription>
-              </CardHeader>
+      ) : activeTheme ? (
+        <Card className="overflow-hidden bg-white">
+          <CardHeader className="bg-slate-50 pb-3">
+            <div className="rounded-full bg-blue-100 px-3 py-1 text-sm font-semibold text-blue-700 w-fit">
+              {activeTheme.day}
+            </div>
+            <CardTitle className="mt-3 text-2xl text-slate-900">{activeTheme.name}</CardTitle>
+            <CardDescription className="text-base text-slate-700">{activeTheme.subtitle}</CardDescription>
+          </CardHeader>
 
-              <CardContent className="space-y-4 pt-5">
-                <div className="rounded-lg border border-blue-100 bg-blue-50 p-4">
-                  <p className="text-sm font-semibold uppercase tracking-wide text-blue-700">What It Represents</p>
-                  <p className="mt-2 text-sm leading-relaxed text-slate-700">{theme.what}</p>
-                </div>
+          <CardContent className="space-y-4 pt-5">
+            <div className="rounded-lg border border-blue-100 bg-blue-50 p-4">
+              <p className="text-sm font-semibold uppercase tracking-wide text-blue-700">What It Represents</p>
+              <p className="mt-2 text-sm leading-relaxed text-slate-700">{activeTheme.what}</p>
+            </div>
 
-                <div className="rounded-lg border border-emerald-100 bg-emerald-50 p-4">
-                  <p className="text-sm font-semibold uppercase tracking-wide text-emerald-700">Core Emotion</p>
-                  <p className="mt-2 text-sm leading-relaxed text-slate-700">{theme.emotion_text}</p>
-                </div>
+            <div className="rounded-lg border border-emerald-100 bg-emerald-50 p-4">
+              <p className="text-sm font-semibold uppercase tracking-wide text-emerald-700">Core Emotion</p>
+              <p className="mt-2 text-sm leading-relaxed text-slate-700">{activeTheme.emotion_text}</p>
+            </div>
 
-                <div className="rounded-lg border border-indigo-100 bg-indigo-50 p-4">
-                  <p className="text-sm font-semibold uppercase tracking-wide text-indigo-700">Brand Message</p>
-                  <p className="mt-2 text-sm italic leading-relaxed text-indigo-700">{theme.message}</p>
-                </div>
+            <div className="rounded-lg border border-indigo-100 bg-indigo-50 p-4">
+              <p className="text-sm font-semibold uppercase tracking-wide text-indigo-700">Brand Message</p>
+              <p className="mt-2 text-sm italic leading-relaxed text-indigo-700">{activeTheme.message}</p>
+            </div>
 
-                <div>
-                  <p className="text-sm font-semibold uppercase tracking-wide text-slate-700">Core Examples</p>
-                  <ul className="mt-2 space-y-2 text-sm text-slate-700">
-                    {theme.content_examples.slice(0, 3).map((example) => (
-                      <li key={example} className="flex gap-2">
-                        <span className="mt-1 size-2 rounded-full bg-blue-600" />
-                        <span>{example}</span>
-                      </li>
-                    ))}
-                  </ul>
-                </div>
+            <div>
+              <p className="text-sm font-semibold uppercase tracking-wide text-slate-700">Core Examples</p>
+              <ul className="mt-2 space-y-2 text-sm text-slate-700">
+                {activeTheme.content_examples.slice(0, 3).map((example) => (
+                  <li key={example} className="flex gap-2">
+                    <span className="mt-1 size-2 rounded-full bg-blue-600" />
+                    <span>{example}</span>
+                  </li>
+                ))}
+              </ul>
+            </div>
 
-                <div className="rounded-lg border border-slate-200 bg-slate-50 p-4">
-                  <p className="text-sm font-semibold uppercase tracking-wide text-slate-700">
-                    Expected Caption Style
-                  </p>
-                  <p className="mt-2 text-sm leading-relaxed text-slate-700">{theme.caption_style}</p>
-                </div>
-              </CardContent>
-            </Card>
-          ))}
-        </div>
+            <div className="rounded-lg border border-slate-200 bg-slate-50 p-4">
+              <p className="text-sm font-semibold uppercase tracking-wide text-slate-700">
+                Expected Caption Style
+              </p>
+              <p className="mt-2 text-sm leading-relaxed text-slate-700">{activeTheme.caption_style}</p>
+            </div>
+          </CardContent>
+        </Card>
       ) : (
         <Card className="bg-white">
           <CardContent className="p-6 text-slate-600">

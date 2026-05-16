@@ -29,6 +29,10 @@ type SchedulePost = {
   format: string
   message: string
   status: "pending" | "available"
+  hookChecked: boolean
+  valueChecked: boolean
+  ctaChecked: boolean
+  formatFitChecked: boolean
 }
 
 type ScheduleTableProps = {
@@ -40,7 +44,25 @@ type ScheduleTableProps = {
 const normalizeStatus = (message: string): SchedulePost["status"] =>
   message.trim() ? "available" : "pending"
 
-const dayNames = ["Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday"]
+const getQualityScore = (post: Pick<SchedulePost, "hookChecked" | "valueChecked" | "ctaChecked" | "formatFitChecked">) =>
+  [post.hookChecked, post.valueChecked, post.ctaChecked, post.formatFitChecked].filter(Boolean).length
+
+const dayNames = [
+  "Monday",
+  "Tuesday",
+  "Wednesday",
+  "Thursday",
+  "Friday",
+  "Saturday",
+  "Monday",
+  "Tuesday",
+  "Wednesday",
+  "Thursday",
+  "Friday",
+  "Saturday",
+  "Monday",
+  "Tuesday",
+]
 const themes = [
   "Expose & Protect",
   "Money Math",
@@ -102,6 +124,10 @@ export function ScheduleTable({
         format: item.format?.trim() ? item.format : formats[index % formats.length],
         message: item.message ?? "",
         status: item.status ?? normalizeStatus(item.message ?? ""),
+        hookChecked: item.hookChecked ?? false,
+        valueChecked: item.valueChecked ?? false,
+        ctaChecked: item.ctaChecked ?? false,
+        formatFitChecked: item.formatFitChecked ?? false,
       } satisfies SchedulePost
     })
   }
@@ -127,6 +153,14 @@ export function ScheduleTable({
               format: string
               message: string
               status: SchedulePost["status"]
+              hook_checked?: boolean
+              value_checked?: boolean
+              cta_checked?: boolean
+              format_fit_checked?: boolean
+              hookChecked?: boolean
+              valueChecked?: boolean
+              ctaChecked?: boolean
+              formatFitChecked?: boolean
             }>
           }
 
@@ -139,6 +173,10 @@ export function ScheduleTable({
                 format: item.format,
                 message: item.message,
                 status: item.status ?? normalizeStatus(item.message),
+                hookChecked: item.hook_checked ?? item.hookChecked ?? false,
+                valueChecked: item.value_checked ?? item.valueChecked ?? false,
+                ctaChecked: item.cta_checked ?? item.ctaChecked ?? false,
+                formatFitChecked: item.format_fit_checked ?? item.formatFitChecked ?? false,
               }))
             )
           } else {
@@ -155,6 +193,10 @@ export function ScheduleTable({
                   initialPosts.map((post, index) => ({
                     message: post.message,
                     theme: themePlans[index]?.theme?.trim() ? themePlans[index].theme : post.theme,
+                    hookChecked: post.hookChecked,
+                    valueChecked: post.valueChecked,
+                    ctaChecked: post.ctaChecked,
+                    formatFitChecked: post.formatFitChecked,
                   }))
                 )
               )
@@ -175,6 +217,14 @@ export function ScheduleTable({
             format: string
             message: string
             status: SchedulePost["status"]
+            hook_checked?: boolean
+            value_checked?: boolean
+            cta_checked?: boolean
+            format_fit_checked?: boolean
+            hookChecked?: boolean
+            valueChecked?: boolean
+            ctaChecked?: boolean
+            formatFitChecked?: boolean
           }>
         }
 
@@ -187,6 +237,10 @@ export function ScheduleTable({
               format: item.format,
               message: item.message,
               status: item.status ?? normalizeStatus(item.message),
+              hookChecked: item.hook_checked ?? item.hookChecked ?? false,
+              valueChecked: item.value_checked ?? item.valueChecked ?? false,
+              ctaChecked: item.cta_checked ?? item.ctaChecked ?? false,
+              formatFitChecked: item.format_fit_checked ?? item.formatFitChecked ?? false,
             }))
           )
         }
@@ -217,6 +271,10 @@ export function ScheduleTable({
               format: post.format,
               message: post.message,
               status: post.status,
+              hookChecked: post.hookChecked,
+              valueChecked: post.valueChecked,
+              ctaChecked: post.ctaChecked,
+              formatFitChecked: post.formatFitChecked,
             })),
           }),
         })
@@ -242,6 +300,10 @@ export function ScheduleTable({
         format: "",
         message: "",
         status: "pending",
+        hookChecked: false,
+        valueChecked: false,
+        ctaChecked: false,
+        formatFitChecked: false,
       })
 
       return withScheduleMetadata(updated)
@@ -264,6 +326,23 @@ export function ScheduleTable({
 
   const handleDeletePost = (index: number) => {
     setPosts((prev) => withScheduleMetadata(prev.filter((_, i) => i !== index)))
+  }
+
+  const handleChecklistChange = (
+    index: number,
+    key: "hookChecked" | "valueChecked" | "ctaChecked" | "formatFitChecked",
+    checked: boolean
+  ) => {
+    setPosts((prev) =>
+      prev.map((post, i) =>
+        i === index
+          ? {
+              ...post,
+              [key]: checked,
+            }
+          : post
+      )
+    )
   }
 
   const summary = useMemo(() => {
@@ -346,10 +425,18 @@ export function ScheduleTable({
                     <TableCell className="px-3 align-middle">
                       <button
                         onClick={() => {
-                          const themeId = themeToId[post.theme] ?? ""
-                          if (themeId) {
-                            router.push(`/?tab=themes#${themeId}`)
+                          const params = new URLSearchParams({
+                            tab: "themes",
+                            theme: post.theme,
+                          })
+
+                          if (projectId) {
+                            params.set("projectId", projectId)
                           }
+
+                          const themeId = themeToId[post.theme]
+                          const hash = themeId ? `#${themeId}` : ""
+                          router.push(`/?${params.toString()}${hash}`)
                         }}
                         className="h-10 w-full cursor-pointer rounded-lg border border-slate-300 bg-slate-100 px-2 text-base font-semibold text-blue-700 transition-colors hover:border-blue-400 hover:bg-blue-50 hover:text-blue-800"
                       >
@@ -373,7 +460,7 @@ export function ScheduleTable({
                     </TableCell>
                     <TableCell className="px-4 align-middle">
                       <span
-                        className={`inline-flex rounded-md px-3 py-1 text-xs font-semibold uppercase tracking-wide ${
+                        className={`inline-flex w-fit rounded-md px-3 py-1 text-xs font-semibold uppercase tracking-wide ${
                           post.status === "available"
                             ? "bg-emerald-100 text-emerald-800"
                             : "bg-amber-100 text-amber-800"

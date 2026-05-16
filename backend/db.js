@@ -23,14 +23,31 @@ async function query(text, params) {
 
 async function ensureSchema() {
   await query(`
+    CREATE TABLE IF NOT EXISTS users (
+      id SERIAL PRIMARY KEY,
+      full_name TEXT NOT NULL,
+      email TEXT NOT NULL UNIQUE,
+      password_hash TEXT NOT NULL,
+      created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+      updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+    );
+  `)
+
+  await query(`
     CREATE TABLE IF NOT EXISTS project_calendars (
       id SERIAL PRIMARY KEY,
+      user_id INTEGER REFERENCES users(id) ON DELETE CASCADE,
       project_name TEXT NOT NULL,
       brand_message TEXT NOT NULL DEFAULT '',
       theme_plans JSONB NOT NULL DEFAULT '[]'::jsonb,
       created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
       updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
     );
+  `)
+
+  await query(`
+    ALTER TABLE project_calendars
+    ADD COLUMN IF NOT EXISTS user_id INTEGER REFERENCES users(id) ON DELETE CASCADE;
   `)
 
   const houseriteThemePlans = [
@@ -145,10 +162,11 @@ async function ensureSchema() {
   if (existingHouserite.rowCount === 0) {
     await query(
       `
-        INSERT INTO project_calendars (project_name, brand_message, theme_plans)
-        VALUES ($1, $2, $3::jsonb)
+        INSERT INTO project_calendars (user_id, project_name, brand_message, theme_plans)
+        VALUES ($1, $2, $3, $4::jsonb)
       `,
       [
+        null,
         "Houserite",
         "Show home seekers a safer, more direct way to find verified homes.",
         JSON.stringify(houseriteThemePlans),
@@ -157,19 +175,9 @@ async function ensureSchema() {
   }
 
   await query(`
-    CREATE TABLE IF NOT EXISTS users (
-      id SERIAL PRIMARY KEY,
-      full_name TEXT NOT NULL,
-      email TEXT NOT NULL UNIQUE,
-      password_hash TEXT NOT NULL,
-      created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
-      updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
-    );
-  `)
-
-  await query(`
     CREATE TABLE IF NOT EXISTS schedule_posts (
       id SERIAL PRIMARY KEY,
+      user_id INTEGER REFERENCES users(id) ON DELETE CASCADE,
       project_calendar_id INTEGER REFERENCES project_calendars(id) ON DELETE CASCADE,
       day TEXT NOT NULL,
       date_label TEXT NOT NULL,
@@ -185,6 +193,45 @@ async function ensureSchema() {
   await query(`
     ALTER TABLE schedule_posts
     ADD COLUMN IF NOT EXISTS project_calendar_id INTEGER REFERENCES project_calendars(id) ON DELETE CASCADE;
+  `)
+
+  await query(`
+    ALTER TABLE schedule_posts
+    ADD COLUMN IF NOT EXISTS user_id INTEGER REFERENCES users(id) ON DELETE CASCADE;
+  `)
+
+  await query(`
+    ALTER TABLE schedule_posts
+    ADD COLUMN IF NOT EXISTS hook_checked BOOLEAN NOT NULL DEFAULT FALSE;
+  `)
+
+  await query(`
+    ALTER TABLE schedule_posts
+    ADD COLUMN IF NOT EXISTS value_checked BOOLEAN NOT NULL DEFAULT FALSE;
+  `)
+
+  await query(`
+    ALTER TABLE schedule_posts
+    ADD COLUMN IF NOT EXISTS cta_checked BOOLEAN NOT NULL DEFAULT FALSE;
+  `)
+
+  await query(`
+    ALTER TABLE schedule_posts
+    ADD COLUMN IF NOT EXISTS format_fit_checked BOOLEAN NOT NULL DEFAULT FALSE;
+  `)
+
+  await query(`
+    CREATE TABLE IF NOT EXISTS project_members (
+      id SERIAL PRIMARY KEY,
+      project_calendar_id INTEGER NOT NULL REFERENCES project_calendars(id) ON DELETE CASCADE,
+      inviter_user_id INTEGER REFERENCES users(id) ON DELETE CASCADE,
+      invitee_email TEXT NOT NULL DEFAULT '',
+      user_id INTEGER REFERENCES users(id) ON DELETE SET NULL,
+      token TEXT NOT NULL UNIQUE,
+      status TEXT NOT NULL DEFAULT 'pending',
+      created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+      updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+    );
   `)
 
   await query(`
