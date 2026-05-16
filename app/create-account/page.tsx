@@ -44,6 +44,22 @@ export default function CreateAccountPage() {
       }
 
       saveAuthSession(data.token, data.user)
+
+      // Auto-open the Houserite project if it exists
+      try {
+        const projectsRes = await backendFetch("/api/project-calendars")
+        const projectsData = await projectsRes.json().catch(() => ({}))
+        const items = Array.isArray(projectsData.items) ? projectsData.items : []
+        const houserite = items.find(
+          (p: { id: number; projectName: string }) =>
+            p.projectName?.toLowerCase() === "houserite"
+        )
+        if (houserite) {
+          router.push(`/?tab=schedule&projectId=${houserite.id}`)
+          return
+        }
+      } catch {}
+
       router.push("/?tab=schedule")
     } catch {
       setError("Unable to connect to the server")

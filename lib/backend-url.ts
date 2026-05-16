@@ -6,7 +6,7 @@ export const backendFetch = (path: string, init?: RequestInit) => {
   const headers = new Headers(init?.headers)
 
   if (typeof window !== "undefined") {
-    const token = window.localStorage.getItem("smcc_session_token")
+    const token = window.localStorage.getItem("smcc_auth_token")
     if (token && !headers.has("Authorization")) {
       headers.set("Authorization", `Bearer ${token}`)
     }
