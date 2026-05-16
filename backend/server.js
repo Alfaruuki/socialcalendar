@@ -371,7 +371,7 @@ app.get("/api/posts", async (_request, response) => {
                 sp.theme,
                 sp.format,
                 sp.message,
-          sp.message AS post,
+                sp.message AS post,
                 sp.status,
                 sp.hook_checked,
                 sp.value_checked,
@@ -380,9 +380,11 @@ app.get("/api/posts", async (_request, response) => {
                 sp.created_at,
                 sp.updated_at,
                 sp.user_id AS planner_user_id,
-                COALESCE(u.full_name, u.email, 'Unknown') AS planner_name
+                COALESCE(u.full_name, u.email, owner.full_name, owner.email, 'Unknown') AS planner_name
          FROM schedule_posts sp
          LEFT JOIN users u ON u.id = sp.user_id
+         LEFT JOIN project_calendars pc ON pc.id = sp.project_calendar_id
+         LEFT JOIN users owner ON owner.id = pc.user_id
          WHERE sp.project_calendar_id = $1
          ORDER BY sp.created_at ASC`,
         [projectId]

@@ -201,6 +201,15 @@ async function ensureSchema() {
   `)
 
   await query(`
+    UPDATE schedule_posts sp
+    SET user_id = pc.user_id
+    FROM project_calendars pc
+    WHERE sp.project_calendar_id = pc.id
+      AND sp.user_id IS NULL
+      AND pc.user_id IS NOT NULL;
+  `)
+
+  await query(`
     ALTER TABLE schedule_posts
     ADD COLUMN IF NOT EXISTS hook_checked BOOLEAN NOT NULL DEFAULT FALSE;
   `)
