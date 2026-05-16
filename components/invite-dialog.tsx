@@ -103,8 +103,6 @@ export function InviteDialog({ projectId, projectName }: Props) {
     setMembers((prev) => prev.filter((m) => m.id !== memberId))
   }
 
-  if (!projectId) return null
-
   return (
     <Dialog open={open} onOpenChange={setOpen}>
       <DialogTrigger asChild>
@@ -119,6 +117,16 @@ export function InviteDialog({ projectId, projectName }: Props) {
       </DialogTrigger>
 
       <DialogContent className="max-w-md">
+        {!projectId ? (
+          <div className="py-6 text-center">
+            <Users className="mx-auto mb-3 size-10 text-slate-300" />
+            <p className="text-base font-semibold text-slate-700">No project selected</p>
+            <p className="mt-1 text-sm text-slate-500">
+              Open a project from the sidebar first, then use Team to invite collaborators.
+            </p>
+          </div>
+        ) : (
+          <>
         <DialogHeader>
           <DialogTitle className="flex items-center gap-2 text-xl">
             <Users className="size-5 text-blue-600" />
@@ -258,6 +266,8 @@ export function InviteDialog({ projectId, projectName }: Props) {
             </ul>
           )}
         </div>
+          </>
+        )}
       </DialogContent>
     </Dialog>
   )
