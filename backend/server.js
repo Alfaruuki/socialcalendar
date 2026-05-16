@@ -371,6 +371,7 @@ app.get("/api/posts", async (_request, response) => {
                 sp.theme,
                 sp.format,
                 sp.message,
+          sp.message AS post,
                 sp.status,
                 sp.hook_checked,
                 sp.value_checked,
@@ -390,12 +391,13 @@ app.get("/api/posts", async (_request, response) => {
     }
 
     const result = await query(
-      `SELECT sp.id,
+            `SELECT sp.id,
               sp.day,
               sp.date_label,
               sp.theme,
               sp.format,
               sp.message,
+              sp.message AS post,
               sp.status,
               sp.hook_checked,
               sp.value_checked,
@@ -455,7 +457,7 @@ app.put("/api/posts/replace", async (request, response) => {
         const dateLabel = item.date ?? item.dateLabel
         const theme = item.theme
         const format = item.format
-        const message = item.message ?? ""
+        const message = item.message ?? item.post ?? ""
         const status = item.status ?? (message.trim() ? "available" : "pending")
         const hookChecked = Boolean(item.hookChecked)
         const valueChecked = Boolean(item.valueChecked)
@@ -512,12 +514,13 @@ app.put("/api/posts/replace", async (request, response) => {
 
     const result = await query(
       `
-        SELECT sp.id,
+         SELECT sp.id,
                sp.day,
                sp.date_label,
                sp.theme,
                sp.format,
                sp.message,
+           sp.message AS post,
                sp.status,
                sp.hook_checked,
                sp.value_checked,
@@ -576,6 +579,7 @@ app.post("/api/posts", async (request, response) => {
       theme,
       format,
       message = "",
+      post = "",
       status = "pending",
       projectCalendarId,
       hookChecked = false,
@@ -590,6 +594,8 @@ app.post("/api/posts", async (request, response) => {
         error: "day, dateLabel, theme, and format are required",
       })
     }
+
+    const normalizedMessage = String(message ?? post ?? "")
 
     const result = await query(
       `
@@ -608,7 +614,8 @@ app.post("/api/posts", async (request, response) => {
           format_fit_checked
         )
         VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12)
-        RETURNING id, user_id, project_calendar_id, day, date_label, theme, format, message, status,
+        RETURNING id, user_id, project_calendar_id, day, date_label, theme, format, message,
+            message AS post, status,
                   hook_checked, value_checked, cta_checked, format_fit_checked, created_at, updated_at
       `,
       [
@@ -618,7 +625,7 @@ app.post("/api/posts", async (request, response) => {
         dateLabel,
         theme,
         format,
-        message,
+        normalizedMessage,
         status,
         Boolean(hookChecked),
         Boolean(valueChecked),

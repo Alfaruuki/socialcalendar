@@ -134,6 +134,7 @@ export function ScheduleTable({
 
   const [posts, setPosts] = useState<SchedulePost[]>(() => withScheduleMetadata(initialPosts))
   const [isLoaded, setIsLoaded] = useState(false)
+  const [isDirty, setIsDirty] = useState(false)
 
   useEffect(() => {
     const loadPosts = async () => {
@@ -152,6 +153,7 @@ export function ScheduleTable({
               theme: string
               format: string
               message: string
+              post?: string
               status: SchedulePost["status"]
               hook_checked?: boolean
               value_checked?: boolean
@@ -171,14 +173,15 @@ export function ScheduleTable({
                 date: item.date_label ?? item.dateLabel ?? "",
                 theme: item.theme,
                 format: item.format,
-                message: item.message,
-                status: item.status ?? normalizeStatus(item.message),
+                message: item.message ?? item.post ?? "",
+                status: item.status ?? normalizeStatus(item.message ?? item.post ?? ""),
                 hookChecked: item.hook_checked ?? item.hookChecked ?? false,
                 valueChecked: item.value_checked ?? item.valueChecked ?? false,
                 ctaChecked: item.cta_checked ?? item.ctaChecked ?? false,
                 formatFitChecked: item.format_fit_checked ?? item.formatFitChecked ?? false,
               }))
             )
+            setIsDirty(false)
           } else {
             const projectData = (await projectResponse.json()) as {
               project?: {
@@ -200,6 +203,7 @@ export function ScheduleTable({
                   }))
                 )
               )
+              setIsDirty(false)
             }
           }
 
@@ -216,6 +220,7 @@ export function ScheduleTable({
             theme: string
             format: string
             message: string
+            post?: string
             status: SchedulePost["status"]
             hook_checked?: boolean
             value_checked?: boolean
@@ -235,14 +240,15 @@ export function ScheduleTable({
               date: item.date_label ?? item.dateLabel ?? "",
               theme: item.theme,
               format: item.format,
-              message: item.message,
-              status: item.status ?? normalizeStatus(item.message),
+              message: item.message ?? item.post ?? "",
+              status: item.status ?? normalizeStatus(item.message ?? item.post ?? ""),
               hookChecked: item.hook_checked ?? item.hookChecked ?? false,
               valueChecked: item.value_checked ?? item.valueChecked ?? false,
               ctaChecked: item.cta_checked ?? item.ctaChecked ?? false,
               formatFitChecked: item.format_fit_checked ?? item.formatFitChecked ?? false,
             }))
           )
+          setIsDirty(false)
         }
       } catch {
         // Fall back to initial posts when backend is unavailable.
@@ -255,7 +261,7 @@ export function ScheduleTable({
   }, [initialPosts, weekStartDateISO, projectId])
 
   useEffect(() => {
-    if (!isLoaded) return
+    if (!isLoaded || !isDirty) return
 
     const syncPosts = async () => {
       try {
@@ -278,19 +284,22 @@ export function ScheduleTable({
             })),
           }),
         })
+        setIsDirty(false)
       } catch {
         // Keep the UI responsive even if sync fails.
       }
     }
 
     syncPosts()
-  }, [posts, isLoaded, projectId])
+  }, [posts, isLoaded, isDirty, projectId])
 
   const handleAddPost = () => {
+    setIsDirty(true)
     setPosts((prev) => withScheduleMetadata([...prev, { message: "" }]))
   }
 
   const handleInsertPostAfter = (index: number) => {
+    setIsDirty(true)
     setPosts((prev) => {
       const updated = [...prev]
       updated.splice(index + 1, 0, {
@@ -311,6 +320,7 @@ export function ScheduleTable({
   }
 
   const handlePostChange = (index: number, value: string) => {
+    setIsDirty(true)
     setPosts((prev) =>
       prev.map((post, i) =>
         i === index
@@ -325,6 +335,7 @@ export function ScheduleTable({
   }
 
   const handleDeletePost = (index: number) => {
+    setIsDirty(true)
     setPosts((prev) => withScheduleMetadata(prev.filter((_, i) => i !== index)))
   }
 
