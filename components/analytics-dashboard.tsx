@@ -15,11 +15,14 @@ type SchedulePost = {
   date_label?: string
   dateLabel?: string
   message?: string
+  post?: string
   theme?: string
   format?: string
   day?: string
   planner_name?: string
   plannerName?: string
+  planner_post_count?: number
+  plannerPostCount?: number
   status: "pending" | "available"
 }
 
@@ -91,9 +94,21 @@ export function AnalyticsDashboard({ projectId = null }: AnalyticsDashboardProps
     const plannerCounts = new Map<string, number>()
     for (const p of posts) {
       const planner = (p.planner_name ?? p.plannerName ?? "Unknown").trim() || "Unknown"
-      plannerCounts.set(planner, (plannerCounts.get(planner) ?? 0) + 1)
+      const existing = plannerCounts.get(planner) ?? 0
+      const counted = Number(p.planner_post_count ?? p.plannerPostCount)
+      if (Number.isFinite(counted) && counted > 0) {
+        plannerCounts.set(planner, Math.max(existing, counted))
+      } else {
+        plannerCounts.set(planner, existing + 1)
+      }
     }
-    const topPlanner = Array.from(plannerCounts.entries()).sort((a, b) => b[1] - a[1])[0] ?? null
+    const topPlanner = Array.from(plannerCounts.entries())
+      .sort((a, b) => {
+        if (b[1] !== a[1]) return b[1] - a[1]
+        if (a[0] === "Unknown" && b[0] !== "Unknown") return 1
+        if (b[0] === "Unknown" && a[0] !== "Unknown") return -1
+        return a[0].localeCompare(b[0])
+      })[0] ?? null
 
     // Day-of-week breakdown (filled posts only)
     const dayOrder = ["Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday", "Sunday"]

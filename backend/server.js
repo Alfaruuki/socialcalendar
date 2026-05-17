@@ -81,6 +81,26 @@ async function hasProjectAccess(userId, projectId) {
   return result.rowCount > 0
 }
 
+async function refreshProjectPostCounts(projectId, client = null) {
+  if (!projectId) return
+
+  const runner = client ? client.query.bind(client) : query
+
+  await runner("DELETE FROM project_user_post_counts WHERE project_calendar_id = $1", [projectId])
+
+  await runner(
+    `
+      INSERT INTO project_user_post_counts (project_calendar_id, user_id, post_count, updated_at)
+      SELECT project_calendar_id, user_id, COUNT(*)::int, NOW()
+      FROM schedule_posts
+      WHERE project_calendar_id = $1
+        AND user_id IS NOT NULL
+      GROUP BY project_calendar_id, user_id
+    `,
+    [projectId]
+  )
+}
+
 function serializeProjectCalendar(row) {
   return {
     id: row.id,
@@ -380,11 +400,15 @@ app.get("/api/posts", async (_request, response) => {
                 sp.created_at,
                 sp.updated_at,
                 sp.user_id AS planner_user_id,
-                COALESCE(u.full_name, u.email, owner.full_name, owner.email, 'Unknown') AS planner_name
+                COALESCE(u.full_name, u.email, owner.full_name, owner.email, 'Unknown') AS planner_name,
+                COALESCE(pupc.post_count, 0) AS planner_post_count
          FROM schedule_posts sp
          LEFT JOIN users u ON u.id = sp.user_id
          LEFT JOIN project_calendars pc ON pc.id = sp.project_calendar_id
          LEFT JOIN users owner ON owner.id = pc.user_id
+         LEFT JOIN project_user_post_counts pupc
+           ON pupc.project_calendar_id = sp.project_calendar_id
+          AND pupc.user_id = COALESCE(sp.user_id, pc.user_id)
          WHERE sp.project_calendar_id = $1
          ORDER BY sp.created_at ASC`,
         [projectId]
@@ -408,7 +432,8 @@ app.get("/api/posts", async (_request, response) => {
               sp.created_at,
               sp.updated_at,
               sp.user_id AS planner_user_id,
-              COALESCE(u.full_name, u.email, 'Unknown') AS planner_name
+              COALESCE(u.full_name, u.email, 'Unknown') AS planner_name,
+              COUNT(*) OVER (PARTITION BY sp.user_id)::int AS planner_post_count
        FROM schedule_posts sp
        LEFT JOIN users u ON u.id = sp.user_id
        WHERE sp.user_id = $1 AND sp.project_calendar_id IS NULL
@@ -506,6 +531,10 @@ app.put("/api/posts/replace", async (request, response) => {
         )
       }
 
+      if (projectId) {
+        await refreshProjectPostCounts(projectId, client)
+      }
+
       await client.query("COMMIT")
     } catch (error) {
       await client.query("ROLLBACK").catch(() => {})
@@ -531,9 +560,16 @@ app.put("/api/posts/replace", async (request, response) => {
                sp.created_at,
                sp.updated_at,
                sp.user_id AS planner_user_id,
-               COALESCE(u.full_name, u.email, 'Unknown') AS planner_name
+               COALESCE(u.full_name, u.email, 'Unknown') AS planner_name,
+               CASE
+                 WHEN sp.project_calendar_id IS NOT NULL THEN COALESCE(pupc.post_count, 0)
+                 ELSE COUNT(*) OVER (PARTITION BY sp.user_id)::int
+               END AS planner_post_count
         FROM schedule_posts sp
         LEFT JOIN users u ON u.id = sp.user_id
+        LEFT JOIN project_user_post_counts pupc
+          ON pupc.project_calendar_id = sp.project_calendar_id
+         AND pupc.user_id = sp.user_id
         WHERE sp.user_id = $2
           AND ((($1::integer IS NULL) AND sp.project_calendar_id IS NULL)
             OR sp.project_calendar_id = $1)
@@ -636,6 +672,10 @@ app.post("/api/posts", async (request, response) => {
       ]
     )
 
+    if (normalizedProjectId) {
+      await refreshProjectPostCounts(normalizedProjectId)
+    }
+
     response.status(201).json({ item: result.rows[0] })
   } catch (error) {
     response.status(500).json({
@@ -656,9 +696,17 @@ app.delete("/api/posts/:id", async (request, response) => {
       return response.status(400).json({ error: "Invalid post id" })
     }
 
-    const result = await query("DELETE FROM schedule_posts WHERE id = $1 AND user_id = $2 RETURNING id", [id, userId])
+    const result = await query(
+      "DELETE FROM schedule_posts WHERE id = $1 AND user_id = $2 RETURNING id, project_calendar_id",
+      [id, userId]
+    )
     if (result.rowCount === 0) {
       return response.status(404).json({ error: "Post not found" })
+    }
+
+    const deletedProjectId = result.rows[0]?.project_calendar_id
+    if (deletedProjectId) {
+      await refreshProjectPostCounts(deletedProjectId)
     }
 
     response.json({ ok: true })

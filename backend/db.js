@@ -244,6 +244,29 @@ async function ensureSchema() {
   `)
 
   await query(`
+    CREATE TABLE IF NOT EXISTS project_user_post_counts (
+      project_calendar_id INTEGER NOT NULL REFERENCES project_calendars(id) ON DELETE CASCADE,
+      user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+      post_count INTEGER NOT NULL DEFAULT 0,
+      updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+      PRIMARY KEY (project_calendar_id, user_id)
+    );
+  `)
+
+  await query(`
+    DELETE FROM project_user_post_counts;
+  `)
+
+  await query(`
+    INSERT INTO project_user_post_counts (project_calendar_id, user_id, post_count, updated_at)
+    SELECT project_calendar_id, user_id, COUNT(*)::int, NOW()
+    FROM schedule_posts
+    WHERE project_calendar_id IS NOT NULL
+      AND user_id IS NOT NULL
+    GROUP BY project_calendar_id, user_id;
+  `)
+
+  await query(`
     CREATE TABLE IF NOT EXISTS content_repository_items (
       id SERIAL PRIMARY KEY,
       type TEXT NOT NULL,
