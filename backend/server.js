@@ -872,6 +872,78 @@ app.delete("/api/project-calendars/:id/members/:memberId", async (request, respo
   }
 })
 
+// AI Content Generation Endpoints
+const { GoogleGenerativeAI } = require("@google/generative-ai")
+
+const genAI = new GoogleGenerativeAI(process.env.GOOGLE_GEMINI_API_KEY)
+const model = genAI.getGenerativeModel({ model: "gemini-1.5-flash" })
+
+app.post("/api/ai/generate", async (request, response) => {
+  try {
+    const { topic, projectName } = request.body
+
+    if (!topic || topic.trim().length === 0) {
+      return response.status(400).json({ error: "Topic is required" })
+    }
+
+    const prompt = `You are a social media content expert. Generate a single engaging social media post about the following topic for the ${projectName || "general"} project.
+
+Topic: ${topic}
+
+Requirements:
+- Keep it concise and engaging (150-280 characters for optimal social reach)
+- Use a conversational, friendly tone
+- Include relevant emojis if appropriate
+- Make it actionable or thought-provoking
+- No hashtags unless essential
+
+Generate just the post content, nothing else.`
+
+    const result = await model.generateContent(prompt)
+    const generatedPost = result.response.text()
+
+    response.json({ post: generatedPost })
+  } catch (error) {
+    console.error("AI generation error:", error)
+    response.status(500).json({ error: "Failed to generate post" })
+  }
+})
+
+app.post("/api/ai/improve", async (request, response) => {
+  try {
+    const { text, projectName } = request.body
+
+    if (!text || text.trim().length === 0) {
+      return response.status(400).json({ error: "Post text is required" })
+    }
+
+    const prompt = `You are a social media content expert. Improve the following social media post while maintaining its core message. Make it more engaging, clearer, and more likely to get engagement.
+
+Original post:
+${text}
+
+Project: ${projectName || "general"}
+
+Requirements:
+- Keep it concise and engaging (150-280 characters for optimal social reach)
+- Use a conversational, friendly tone
+- Include relevant emojis if appropriate
+- Make it actionable or thought-provoking
+- Maintain the original intent
+- No hashtags unless essential
+
+Provide just the improved post content, nothing else.`
+
+    const result = await model.generateContent(prompt)
+    const improvedPost = result.response.text()
+
+    response.json({ post: improvedPost })
+  } catch (error) {
+    console.error("AI improvement error:", error)
+    response.status(500).json({ error: "Failed to improve post" })
+  }
+})
+
 async function start() {
   try {
     await ensureSchema()

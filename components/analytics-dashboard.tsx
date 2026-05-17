@@ -68,16 +68,36 @@ export function AnalyticsDashboard({ projectId = null }: AnalyticsDashboardProps
   }, [projectId])
 
   const metrics = useMemo(() => {
+    const getPostContent = (post: SchedulePost) => (post.message ?? post.post ?? "").trim()
+    const getPlannerName = (post: SchedulePost) =>
+      (post.planner_name ?? post.plannerName ?? "Unknown").trim() || "Unknown"
+
+    const getTopPlanner = (plannerPosts: SchedulePost[]) => {
+      const plannerCounts = new Map<string, number>()
+      for (const post of plannerPosts) {
+        const planner = getPlannerName(post)
+        plannerCounts.set(planner, (plannerCounts.get(planner) ?? 0) + 1)
+      }
+
+      return Array.from(plannerCounts.entries())
+        .sort((a, b) => {
+          if (b[1] !== a[1]) return b[1] - a[1]
+          if (a[0] === "Unknown" && b[0] !== "Unknown") return 1
+          if (b[0] === "Unknown" && a[0] !== "Unknown") return -1
+          return a[0].localeCompare(b[0])
+        })[0] ?? null
+    }
+
     const totalPosts = posts.length
-    const withContent = posts.filter((p) => (p.message ?? "").trim().length > 0).length
+    const withContent = posts.filter((p) => getPostContent(p).length > 0).length
     const emptySlots = totalPosts - withContent
     const consistencyRate = totalPosts ? Math.round((withContent / totalPosts) * 100) : 0
 
     // Average message length (word count)
-    const messagesWithContent = posts.filter((p) => (p.message ?? "").trim().length > 0)
+    const messagesWithContent = posts.filter((p) => getPostContent(p).length > 0)
     const avgWordCount = messagesWithContent.length
       ? Math.round(
-          messagesWithContent.reduce((sum, p) => sum + (p.message ?? "").trim().split(/\s+/).length, 0) /
+          messagesWithContent.reduce((sum, p) => sum + getPostContent(p).split(/\s+/).length, 0) /
             messagesWithContent.length
         )
       : 0
@@ -90,31 +110,34 @@ export function AnalyticsDashboard({ projectId = null }: AnalyticsDashboardProps
     }
     const topTheme = Array.from(themeCounts.entries()).sort((a, b) => b[1] - a[1])[0] ?? null
 
-    // Top post planner (planned posts)
-    const plannerCounts = new Map<string, number>()
-    for (const p of posts) {
-      const planner = (p.planner_name ?? p.plannerName ?? "Unknown").trim() || "Unknown"
-      const existing = plannerCounts.get(planner) ?? 0
-      const counted = Number(p.planner_post_count ?? p.plannerPostCount)
-      if (Number.isFinite(counted) && counted > 0) {
-        plannerCounts.set(planner, Math.max(existing, counted))
-      } else {
-        plannerCounts.set(planner, existing + 1)
-      }
-    }
-    const topPlanner = Array.from(plannerCounts.entries())
-      .sort((a, b) => {
-        if (b[1] !== a[1]) return b[1] - a[1]
-        if (a[0] === "Unknown" && b[0] !== "Unknown") return 1
-        if (b[0] === "Unknown" && a[0] !== "Unknown") return -1
-        return a[0].localeCompare(b[0])
-      })[0] ?? null
+    // Top planner by written posts: overall, this week, this month
+    const writtenPosts = posts.filter((post) => getPostContent(post).length > 0)
+    const topPlannerOverall = getTopPlanner(writtenPosts)
+
+    const now = new Date()
+    const currentWeekStart = getStartOfWeek(now)
+    const currentWeekEnd = new Date(currentWeekStart)
+    currentWeekEnd.setDate(currentWeekEnd.getDate() + 6)
+
+    const writtenPostsThisWeek = writtenPosts.filter((post) => {
+      const parsed = parseScheduleDate(post.date_label ?? post.dateLabel ?? post.date)
+      if (!parsed) return false
+      return parsed >= currentWeekStart && parsed <= currentWeekEnd
+    })
+    const topPlannerWeek = getTopPlanner(writtenPostsThisWeek)
+
+    const writtenPostsThisMonth = writtenPosts.filter((post) => {
+      const parsed = parseScheduleDate(post.date_label ?? post.dateLabel ?? post.date)
+      if (!parsed) return false
+      return parsed.getMonth() === now.getMonth() && parsed.getFullYear() === now.getFullYear()
+    })
+    const topPlannerMonth = getTopPlanner(writtenPostsThisMonth)
 
     // Day-of-week breakdown (filled posts only)
     const dayOrder = ["Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday", "Sunday"]
     const dayFilled = new Map<string, number>()
     for (const p of posts) {
-      if (!(p.message ?? "").trim()) continue
+      if (!getPostContent(p)) continue
       const dayKey = p.day ?? "Unknown"
       dayFilled.set(dayKey, (dayFilled.get(dayKey) ?? 0) + 1)
     }
@@ -123,7 +146,7 @@ export function AnalyticsDashboard({ projectId = null }: AnalyticsDashboardProps
     // Streak calculation
     const daysWithContentSet = new Set(
       posts
-        .filter((p) => (p.message ?? "").trim().length > 0)
+        .filter((p) => getPostContent(p).length > 0)
         .map((p) => {
           const parsed = parseScheduleDate(p.date_label ?? p.dateLabel ?? p.date)
           return parsed ? parsed.toDateString() : null
@@ -156,7 +179,7 @@ export function AnalyticsDashboard({ projectId = null }: AnalyticsDashboardProps
     for (const { post, parsedDate } of postsWithParsedDate) {
       const weekStart = getStartOfWeek(parsedDate)
       const weekKey = weekStart.toISOString().slice(0, 10)
-      const hasCon = (post.message ?? "").trim().length > 0
+      const hasCon = getPostContent(post).length > 0
       const ex = weekBuckets.get(weekKey)
       if (ex) { ex.planned += 1; if (hasCon) ex.filled += 1 }
       else weekBuckets.set(weekKey, { weekStart, planned: 1, filled: hasCon ? 1 : 0 })
@@ -184,7 +207,7 @@ export function AnalyticsDashboard({ projectId = null }: AnalyticsDashboardProps
     // Day-of-week consistency table (all 7 days)
     const dayStats = dayOrder.map((day) => {
       const dayPosts = posts.filter((p) => p.day === day)
-      const dayFilled2 = dayPosts.filter((p) => (p.message ?? "").trim().length > 0).length
+      const dayFilled2 = dayPosts.filter((p) => getPostContent(p).length > 0).length
       return {
         day: day.slice(0, 3),
         total: dayPosts.length,
@@ -196,7 +219,7 @@ export function AnalyticsDashboard({ projectId = null }: AnalyticsDashboardProps
     return {
       totalPosts, withContent, emptySlots, consistencyRate,
       avgWordCount, topTheme, bestDay, longestStreak, currentActiveStreak,
-      topPlanner, weeklyTrend, momentum, dayStats,
+      topPlannerOverall, topPlannerWeek, topPlannerMonth, weeklyTrend, momentum, dayStats,
     }
   }, [posts])
 
@@ -211,9 +234,9 @@ export function AnalyticsDashboard({ projectId = null }: AnalyticsDashboardProps
       <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
         <Card className="bg-white">
           <CardHeader className="gap-1 pb-2">
-            <CardTitle className="text-lg text-slate-500">Posts Planned</CardTitle>
-            <p className="text-5xl font-bold text-blue-600">{metrics.totalPosts}</p>
-            <p className="text-sm text-slate-500">{metrics.withContent} written &middot; {metrics.emptySlots} empty</p>
+            <CardTitle className="text-lg text-slate-500">Posts Written</CardTitle>
+            <p className="text-5xl font-bold text-blue-600">{metrics.withContent}</p>
+            <p className="text-sm text-slate-500">{metrics.totalPosts} total slots &middot; {metrics.emptySlots} empty</p>
           </CardHeader>
         </Card>
         <Card className="bg-white">
@@ -288,14 +311,38 @@ export function AnalyticsDashboard({ projectId = null }: AnalyticsDashboardProps
         <Card className="bg-white">
           <CardHeader className="gap-1 pb-2">
             <CardTitle className="text-lg text-slate-500">Top Post Planner</CardTitle>
-            {metrics.topPlanner ? (
-              <>
-                <p className="text-2xl font-bold text-indigo-700 leading-tight">{metrics.topPlanner[0]}</p>
-                <p className="text-sm text-slate-500">{metrics.topPlanner[1]} post{metrics.topPlanner[1] === 1 ? "" : "s"} planned</p>
-              </>
-            ) : (
-              <p className="text-sm text-slate-400">No data yet</p>
-            )}
+            <div className="space-y-2">
+              <div>
+                <p className="text-xs font-semibold uppercase tracking-wide text-slate-500">Overall</p>
+                {metrics.topPlannerOverall ? (
+                  <p className="text-sm text-slate-700">
+                    <span className="font-bold text-indigo-700">{metrics.topPlannerOverall[0]}</span> · {metrics.topPlannerOverall[1]} written
+                  </p>
+                ) : (
+                  <p className="text-sm text-slate-400">No data</p>
+                )}
+              </div>
+              <div>
+                <p className="text-xs font-semibold uppercase tracking-wide text-slate-500">This Week</p>
+                {metrics.topPlannerWeek ? (
+                  <p className="text-sm text-slate-700">
+                    <span className="font-bold text-indigo-700">{metrics.topPlannerWeek[0]}</span> · {metrics.topPlannerWeek[1]} written
+                  </p>
+                ) : (
+                  <p className="text-sm text-slate-400">No data</p>
+                )}
+              </div>
+              <div>
+                <p className="text-xs font-semibold uppercase tracking-wide text-slate-500">This Month</p>
+                {metrics.topPlannerMonth ? (
+                  <p className="text-sm text-slate-700">
+                    <span className="font-bold text-indigo-700">{metrics.topPlannerMonth[0]}</span> · {metrics.topPlannerMonth[1]} written
+                  </p>
+                ) : (
+                  <p className="text-sm text-slate-400">No data</p>
+                )}
+              </div>
+            </div>
           </CardHeader>
         </Card>
       </div>
@@ -319,10 +366,10 @@ export function AnalyticsDashboard({ projectId = null }: AnalyticsDashboardProps
                       </span>
                     </span>
                   </div>
-                  <div className="h-3 w-full rounded-full bg-slate-100">
+                  <div className="h-3 w-full overflow-hidden rounded-full border border-slate-200 bg-slate-100">
                     <div
-                      className={`h-3 rounded-full transition-all ${week.fillRate >= 75 ? "bg-emerald-500" : week.fillRate >= 40 ? "bg-amber-400" : "bg-red-400"}`}
-                      style={{ width: `${week.fillRate}%` }}
+                      className={`h-3 rounded-full transition-all duration-500 ${week.fillRate >= 75 ? "bg-emerald-500" : week.fillRate >= 40 ? "bg-amber-400" : "bg-red-400"}`}
+                      style={{ width: week.fillRate > 0 ? `${Math.max(week.fillRate, 4)}%` : "0%" }}
                     />
                   </div>
                 </div>

@@ -2,7 +2,7 @@
 
 import { Fragment, useEffect, useMemo, useState } from "react"
 import { useRouter } from "next/navigation"
-import { Plus, Trash2 } from "lucide-react"
+import { Plus, Trash2, Wand2 } from "lucide-react"
 
 import { Button } from "@/components/ui/button"
 import { Input } from "@/components/ui/input"
@@ -12,6 +12,12 @@ import {
   CardHeader,
   CardTitle,
 } from "@/components/ui/card"
+import {
+  Dialog,
+  DialogContent,
+  DialogHeader,
+  DialogTitle,
+} from "@/components/ui/dialog"
 import {
   Table,
   TableBody,
@@ -135,6 +141,8 @@ export function ScheduleTable({
   const [posts, setPosts] = useState<SchedulePost[]>(() => withScheduleMetadata(initialPosts))
   const [isLoaded, setIsLoaded] = useState(false)
   const [isDirty, setIsDirty] = useState(false)
+  const [expandedEditor, setExpandedEditor] = useState<{ index: number; value: string } | null>(null)
+  const [aiLoading, setAiLoading] = useState(false)
 
   useEffect(() => {
     const loadPosts = async () => {
@@ -339,6 +347,12 @@ export function ScheduleTable({
     setPosts((prev) => withScheduleMetadata(prev.filter((_, i) => i !== index)))
   }
 
+  const handleExpandedEditorChange = (value: string) => {
+    if (!expandedEditor) return
+    setExpandedEditor((prev) => (prev ? { ...prev, value } : prev))
+    handlePostChange(expandedEditor.index, value)
+  }
+
   const handleChecklistChange = (
     index: number,
     key: "hookChecked" | "valueChecked" | "ctaChecked" | "formatFitChecked",
@@ -354,6 +368,60 @@ export function ScheduleTable({
           : post
       )
     )
+  }
+
+  const handleGeneratePost = async () => {
+    if (!expandedEditor) return
+
+    const currentPost = posts[expandedEditor.index]
+    const topic = currentPost?.theme || "social media engagement"
+
+    setAiLoading(true)
+    try {
+      const response = await backendFetch("/api/ai/generate", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ topic, projectName: "Houserite" }),
+      })
+
+      if (response.ok) {
+        const data = await response.json()
+        handleExpandedEditorChange(data.post)
+        setExpandedEditor((prev) => (prev ? { ...prev, value: data.post } : prev))
+      }
+    } catch (error) {
+      console.error("Failed to generate post:", error)
+      alert("Failed to generate post. Please try again.")
+    } finally {
+      setAiLoading(false)
+    }
+  }
+
+  const handleImprovePost = async () => {
+    if (!expandedEditor || !expandedEditor.value.trim()) {
+      alert("Please write some content first before improving.")
+      return
+    }
+
+    setAiLoading(true)
+    try {
+      const response = await backendFetch("/api/ai/improve", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ text: expandedEditor.value, projectName: "Houserite" }),
+      })
+
+      if (response.ok) {
+        const data = await response.json()
+        handleExpandedEditorChange(data.post)
+        setExpandedEditor((prev) => (prev ? { ...prev, value: data.post } : prev))
+      }
+    } catch (error) {
+      console.error("Failed to improve post:", error)
+      alert("Failed to improve post. Please try again.")
+    } finally {
+      setAiLoading(false)
+    }
   }
 
   const summary = useMemo(() => {
@@ -464,9 +532,10 @@ export function ScheduleTable({
                     <TableCell className="px-4 align-middle">
                       <textarea
                         value={post.message}
-                        onChange={(event) => handlePostChange(index, event.target.value)}
+                        readOnly
+                        onClick={() => setExpandedEditor({ index, value: post.message })}
                         rows={2}
-                        className="w-full min-w-0 max-w-full resize-none rounded-lg border border-input bg-white px-3 py-2 text-base text-slate-900 outline-none transition focus-visible:border-ring focus-visible:ring-3 focus-visible:ring-ring/50"
+                        className="w-full min-w-0 max-w-full cursor-zoom-in resize-none rounded-lg border border-input bg-white px-3 py-2 text-base text-slate-900 outline-none transition hover:border-blue-300"
                       />
                     </TableCell>
                     <TableCell className="px-4 align-middle">
@@ -534,6 +603,64 @@ export function ScheduleTable({
           </CardHeader>
         </Card>
       </div>
+
+      <Dialog
+        open={expandedEditor !== null}
+        onOpenChange={(open) => {
+          if (!open) setExpandedEditor(null)
+        }}
+      >
+        <DialogContent className="max-h-[85vh] max-w-4xl overflow-hidden">
+          <DialogHeader>
+            <div className="flex items-start justify-between">
+              <DialogTitle className="text-xl text-slate-900">
+                Edit Post
+                {expandedEditor && posts[expandedEditor.index]
+                  ? ` • ${posts[expandedEditor.index].day}, ${posts[expandedEditor.index].date}`
+                  : ""}
+              </DialogTitle>
+            </div>
+          </DialogHeader>
+
+          <div className="space-y-3">
+            <div className="flex flex-wrap gap-2">
+              <Button
+                onClick={handleGeneratePost}
+                disabled={aiLoading}
+                variant="outline"
+                size="sm"
+                className="gap-2"
+              >
+                <Wand2 className="size-4" />
+                {aiLoading ? "Generating..." : "Suggest"}
+              </Button>
+              <Button
+                onClick={handleImprovePost}
+                disabled={aiLoading || !expandedEditor?.value.trim()}
+                variant="outline"
+                size="sm"
+                className="gap-2"
+              >
+                <Wand2 className="size-4" />
+                {aiLoading ? "Improving..." : "Improve"}
+              </Button>
+              <div className="ml-auto flex items-center gap-2 text-sm text-slate-600">
+                <span>{expandedEditor?.value?.length || 0} characters</span>
+              </div>
+            </div>
+
+            <textarea
+              value={expandedEditor?.value ?? ""}
+              onChange={(event) => handleExpandedEditorChange(event.target.value)}
+              disabled={aiLoading}
+              rows={16}
+              className="min-h-[360px] w-full resize-y rounded-lg border border-input bg-white px-4 py-3 text-base text-slate-900 outline-none transition disabled:bg-slate-50 disabled:text-slate-500 focus-visible:border-ring focus-visible:ring-3 focus-visible:ring-ring/50"
+              placeholder="Write your post content here..."
+              autoFocus
+            />
+          </div>
+        </DialogContent>
+      </Dialog>
     </>
   )
 }
