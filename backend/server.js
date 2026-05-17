@@ -271,6 +271,40 @@ app.get("/api/auth/me", async (request, response) => {
   }
 })
 
+app.get("/api/current-user", async (request, response) => {
+  try {
+    const userId = getAuthenticatedUserId(request, response)
+    if (!userId) {
+      return
+    }
+
+    const result = await query(
+      `
+        SELECT id, full_name, email
+        FROM users
+        WHERE id = $1
+      `,
+      [userId]
+    )
+
+    if (result.rowCount === 0) {
+      return response.status(404).json({ error: "User not found" })
+    }
+
+    const user = result.rows[0]
+
+    response.json({
+      id: user.id,
+      fullName: user.full_name,
+      email: user.email,
+    })
+  } catch (error) {
+    response.status(500).json({
+      error: error instanceof Error ? error.message : "Unable to fetch current user",
+    })
+  }
+})
+
 app.get("/api/project-calendars", async (_request, response) => {
   try {
     const userId = getAuthenticatedUserId(_request, response)

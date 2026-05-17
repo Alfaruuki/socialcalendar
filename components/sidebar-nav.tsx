@@ -15,10 +15,13 @@ import {
   type LucideIcon,
   MonitorPlay,
   Tv,
+  LogOut,
 } from "lucide-react"
 
 import { cn } from "@/lib/utils"
 import { backendFetch } from "@/lib/backend-url"
+import { clearAuthSession } from "@/lib/auth-client"
+import { useRouter } from "next/navigation"
 
 type SidebarTab = {
   label: string
@@ -36,6 +39,12 @@ type ProjectCalendarItem = {
   projectName: string
 }
 
+type CurrentUser = {
+  id: number
+  fullName: string
+  email: string
+}
+
 const iconMap: Record<string, LucideIcon> = {
   guide: BookOpen,
   analytics: BarChart3,
@@ -50,8 +59,10 @@ const iconMap: Record<string, LucideIcon> = {
 }
 
 export function SidebarNav({ tabs, activeTab, currentProjectId = null }: SidebarNavProps) {
+  const router = useRouter()
   const [isOpen, setIsOpen] = useState(true)
   const [projects, setProjects] = useState<ProjectCalendarItem[]>([])
+  const [currentUser, setCurrentUser] = useState<CurrentUser | null>(null)
 
   useEffect(() => {
     const loadProjects = async () => {
@@ -67,8 +78,28 @@ export function SidebarNav({ tabs, activeTab, currentProjectId = null }: Sidebar
       }
     }
 
+    const loadCurrentUser = async () => {
+      try {
+        const response = await backendFetch("/api/current-user")
+        const data = (await response.json()) as CurrentUser | null
+
+        if (response.ok && data) {
+          setCurrentUser(data)
+        }
+      } catch {
+        setCurrentUser(null)
+      }
+    }
+
     loadProjects()
+    loadCurrentUser()
   }, [])
+
+  const handleLogout = () => {
+    clearAuthSession()
+    router.push("/?tab=guide")
+    router.refresh()
+  }
 
   return (
     <>
@@ -185,6 +216,28 @@ export function SidebarNav({ tabs, activeTab, currentProjectId = null }: Sidebar
             })}
           </ul>
         </nav>
+
+        <div className="border-t border-slate-200 p-4">
+          {currentUser ? (
+            <div className="space-y-3">
+              <div className="rounded-lg bg-slate-50 p-3">
+                <p className="text-sm font-semibold text-slate-900">{currentUser.fullName}</p>
+                <p className="text-xs text-slate-500">{currentUser.email}</p>
+                <span className="mt-2 inline-block rounded-full bg-emerald-100 px-2 py-1 text-xs font-medium text-emerald-800">
+                  Free
+                </span>
+              </div>
+              <button
+                type="button"
+                onClick={handleLogout}
+                className="flex w-full items-center justify-center gap-2 rounded-lg border border-slate-200 px-3 py-2 text-sm font-medium text-slate-700 transition hover:bg-slate-50"
+              >
+                <LogOut className="size-4" />
+                <span>Logout</span>
+              </button>
+            </div>
+          ) : null}
+        </div>
       </aside>
 
       {isOpen ? (
