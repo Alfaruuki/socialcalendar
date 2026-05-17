@@ -203,7 +203,7 @@ export function ScheduleTable({
                 withScheduleMetadata(
                   initialPosts.map((post, index) => ({
                     message: post.message,
-                    theme: themePlans[index]?.theme?.trim() ? themePlans[index].theme : post.theme,
+                    theme: themePlans[index]?.theme?.trim() ? themePlans[index].theme : "",
                     hookChecked: post.hookChecked,
                     valueChecked: post.valueChecked,
                     ctaChecked: post.ctaChecked,

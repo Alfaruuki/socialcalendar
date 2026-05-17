@@ -208,7 +208,7 @@ export function ThemeCarousel({ currentProjectId = null, selectedTheme = null }:
       ) : (
         <Card className="bg-white">
           <CardContent className="p-6 text-slate-600">
-            No project themes found. Create the Houserite project calendar first.
+            No project themes found. Create a new project calendar first.
           </CardContent>
         </Card>
       )}
