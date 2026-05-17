@@ -73,7 +73,7 @@ function getAuthenticatedUserId(request, response) {
 
 async function hasProjectAccess(userId, projectId) {
   const result = await query(
-    `SELECT 1 FROM project_calendars WHERE id = $1 AND (user_id = $2 OR user_id IS NULL)
+    `SELECT 1 FROM project_calendars WHERE id = $1 AND user_id = $2
      UNION
      SELECT 1 FROM project_members WHERE project_calendar_id = $1 AND user_id = $2 AND status = 'accepted'`,
     [projectId, userId]
@@ -317,7 +317,6 @@ app.get("/api/project-calendars", async (_request, response) => {
         SELECT id, project_name, brand_message, theme_plans, created_at, updated_at
         FROM project_calendars
         WHERE user_id = $1
-           OR user_id IS NULL
            OR id IN (
              SELECT project_calendar_id FROM project_members
              WHERE user_id = $1 AND status = 'accepted'
