@@ -876,10 +876,54 @@ app.delete("/api/project-calendars/:id/members/:memberId", async (request, respo
 const { GoogleGenerativeAI } = require("@google/generative-ai")
 
 const genAI = new GoogleGenerativeAI(process.env.GOOGLE_GEMINI_API_KEY)
-const model = genAI.getGenerativeModel({ model: "gemini-1.5-flash" })
+
+const geminiModelCandidates = (
+  process.env.GOOGLE_GEMINI_MODEL_CANDIDATES ||
+  "gemini-2.0-flash,gemini-1.5-flash-latest,gemini-1.5-flash"
+)
+  .split(",")
+  .map((name) => name.trim())
+  .filter(Boolean)
+
+async function generateGeminiText(prompt) {
+  let lastError = null
+
+  for (const modelName of geminiModelCandidates) {
+    try {
+      const model = genAI.getGenerativeModel({ model: modelName })
+      const result = await model.generateContent(prompt)
+      return result.response.text()
+    } catch (error) {
+      const status = error?.status
+      const message = typeof error?.message === "string" ? error.message : ""
+
+      const shouldTryNextModel =
+        status === 404 ||
+        message.includes("is not found") ||
+        message.includes("not supported for generateContent")
+
+      if (shouldTryNextModel) {
+        lastError = error
+        continue
+      }
+
+      throw error
+    }
+  }
+
+  if (lastError) {
+    throw lastError
+  }
+
+  throw new Error("No Gemini model candidates configured")
+}
 
 app.post("/api/ai/generate", async (request, response) => {
   try {
+    if (!process.env.GOOGLE_GEMINI_API_KEY) {
+      return response.status(503).json({ error: "Gemini API key is not configured" })
+    }
+
     const { topic, projectName } = request.body
 
     if (!topic || topic.trim().length === 0) {
@@ -899,18 +943,31 @@ Requirements:
 
 Generate just the post content, nothing else.`
 
-    const result = await model.generateContent(prompt)
-    const generatedPost = result.response.text()
+    const generatedPost = await generateGeminiText(prompt)
 
     response.json({ post: generatedPost })
   } catch (error) {
     console.error("AI generation error:", error)
+
+    const status = error?.status
+    if (status === 400) {
+      return response.status(502).json({ error: "Gemini API key is invalid" })
+    }
+
+    if (status === 404) {
+      return response.status(502).json({ error: "No supported Gemini model found for this key" })
+    }
+
     response.status(500).json({ error: "Failed to generate post" })
   }
 })
 
 app.post("/api/ai/improve", async (request, response) => {
   try {
+    if (!process.env.GOOGLE_GEMINI_API_KEY) {
+      return response.status(503).json({ error: "Gemini API key is not configured" })
+    }
+
     const { text, projectName } = request.body
 
     if (!text || text.trim().length === 0) {
@@ -934,12 +991,21 @@ Requirements:
 
 Provide just the improved post content, nothing else.`
 
-    const result = await model.generateContent(prompt)
-    const improvedPost = result.response.text()
+    const improvedPost = await generateGeminiText(prompt)
 
     response.json({ post: improvedPost })
   } catch (error) {
     console.error("AI improvement error:", error)
+
+    const status = error?.status
+    if (status === 400) {
+      return response.status(502).json({ error: "Gemini API key is invalid" })
+    }
+
+    if (status === 404) {
+      return response.status(502).json({ error: "No supported Gemini model found for this key" })
+    }
+
     response.status(500).json({ error: "Failed to improve post" })
   }
 })
