@@ -44,7 +44,6 @@ import { ThemeCarousel } from "@/components/theme-carousel"
 import { MonthlyCalendar } from "@/components/monthly-calendar"
 import { ContentRepository } from "@/components/content-repository"
 import { AnalyticsDashboard } from "@/components/analytics-dashboard"
-import { AuthHeaderAction } from "@/components/auth-header-action"
 import { InviteDialog } from "@/components/invite-dialog"
 import { AcceptInviteBanner } from "@/components/accept-invite-banner"
 
@@ -424,7 +423,6 @@ export default async function Home({ searchParams }: PageProps) {
               {isAuthenticated ? (
                 <>
                   <InviteDialog projectId={projectId ?? null} />
-                  <AuthHeaderAction />
                 </>
               ) : (
                 <Button asChild className="h-10 bg-white text-blue-700 hover:bg-blue-50">
