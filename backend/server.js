@@ -879,7 +879,7 @@ const genAI = new GoogleGenerativeAI(process.env.GOOGLE_GEMINI_API_KEY)
 
 const geminiModelCandidates = (
   process.env.GOOGLE_GEMINI_MODEL_CANDIDATES ||
-  "gemini-2.0-flash,gemini-1.5-flash-latest,gemini-1.5-flash"
+  "gemini-1.5-flash-latest,gemini-1.5-flash,gemini-2.0-flash"
 )
   .split(",")
   .map((name) => name.trim())
@@ -897,10 +897,18 @@ async function generateGeminiText(prompt) {
       const status = error?.status
       const message = typeof error?.message === "string" ? error.message : ""
 
-      const shouldTryNextModel =
+      const isModelNotFound =
         status === 404 ||
         message.includes("is not found") ||
         message.includes("not supported for generateContent")
+
+      const isQuotaIssue =
+        status === 429 ||
+        message.includes("Quota exceeded") ||
+        message.includes("Too Many Requests") ||
+        message.includes("rate-limits")
+
+      const shouldTryNextModel = isModelNotFound || isQuotaIssue
 
       if (shouldTryNextModel) {
         lastError = error
@@ -954,6 +962,10 @@ Generate just the post content, nothing else.`
       return response.status(502).json({ error: "Gemini API key is invalid" })
     }
 
+    if (status === 429) {
+      return response.status(429).json({ error: "Gemini quota exceeded. Please wait a minute and try again." })
+    }
+
     if (status === 404) {
       return response.status(502).json({ error: "No supported Gemini model found for this key" })
     }
@@ -1000,6 +1012,10 @@ Provide just the improved post content, nothing else.`
     const status = error?.status
     if (status === 400) {
       return response.status(502).json({ error: "Gemini API key is invalid" })
+    }
+
+    if (status === 429) {
+      return response.status(429).json({ error: "Gemini quota exceeded. Please wait a minute and try again." })
     }
 
     if (status === 404) {

@@ -388,6 +388,9 @@ export function ScheduleTable({
         const data = await response.json()
         handleExpandedEditorChange(data.post)
         setExpandedEditor((prev) => (prev ? { ...prev, value: data.post } : prev))
+      } else {
+        const payload = await response.json().catch(() => null)
+        alert(payload?.error || "Failed to generate post. Please try again.")
       }
     } catch (error) {
       console.error("Failed to generate post:", error)
@@ -415,6 +418,9 @@ export function ScheduleTable({
         const data = await response.json()
         handleExpandedEditorChange(data.post)
         setExpandedEditor((prev) => (prev ? { ...prev, value: data.post } : prev))
+      } else {
+        const payload = await response.json().catch(() => null)
+        alert(payload?.error || "Failed to improve post. Please try again.")
       }
     } catch (error) {
       console.error("Failed to improve post:", error)
