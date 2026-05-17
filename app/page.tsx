@@ -666,7 +666,7 @@ export default async function Home({ searchParams }: PageProps) {
           <ExecutionTracker />
 
           <ScheduleTable
-            initialPosts={schedulePosts}
+            initialPosts={projectId ? schedulePosts : []}
             weekStartDateISO={mondayDate.toISOString()}
             projectId={projectId ?? null}
           />

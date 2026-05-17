@@ -126,8 +126,8 @@ export function ScheduleTable({
       return {
         day: dayNames[index % dayNames.length],
         date: formatDate(rowDate),
-        theme: item.theme?.trim() ? item.theme : themes[index % themes.length],
-        format: item.format?.trim() ? item.format : formats[index % formats.length],
+        theme: item.theme?.trim() ? item.theme : projectId ? themes[index % themes.length] : "",
+        format: item.format?.trim() ? item.format : projectId ? formats[index % formats.length] : "",
         message: item.message ?? "",
         status: item.status ?? normalizeStatus(item.message ?? ""),
         hookChecked: item.hookChecked ?? false,
@@ -219,45 +219,8 @@ export function ScheduleTable({
           return
         }
 
-        const response = await backendFetch("/api/posts")
-        const data = (await response.json()) as {
-          items?: Array<{
-            day: string
-            date_label?: string
-            dateLabel?: string
-            theme: string
-            format: string
-            message: string
-            post?: string
-            status: SchedulePost["status"]
-            hook_checked?: boolean
-            value_checked?: boolean
-            cta_checked?: boolean
-            format_fit_checked?: boolean
-            hookChecked?: boolean
-            valueChecked?: boolean
-            ctaChecked?: boolean
-            formatFitChecked?: boolean
-          }>
-        }
-
-        if (response.ok && Array.isArray(data.items) && data.items.length > 0) {
-          setPosts(
-            data.items.map((item) => ({
-              day: item.day,
-              date: item.date_label ?? item.dateLabel ?? "",
-              theme: item.theme,
-              format: item.format,
-              message: item.message ?? item.post ?? "",
-              status: item.status ?? normalizeStatus(item.message ?? item.post ?? ""),
-              hookChecked: item.hook_checked ?? item.hookChecked ?? false,
-              valueChecked: item.value_checked ?? item.valueChecked ?? false,
-              ctaChecked: item.cta_checked ?? item.ctaChecked ?? false,
-              formatFitChecked: item.format_fit_checked ?? item.formatFitChecked ?? false,
-            }))
-          )
-          setIsDirty(false)
-        }
+        setPosts([])
+        setIsDirty(false)
       } catch {
         // Fall back to initial posts when backend is unavailable.
       } finally {
