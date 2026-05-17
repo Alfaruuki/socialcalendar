@@ -213,6 +213,22 @@ export function ScheduleTable({
               )
               setIsDirty(false)
             }
+            else {
+              setPosts(
+                withScheduleMetadata(
+                  initialPosts.map((post) => ({
+                    message: post.message,
+                    theme: "",
+                    format: post.format,
+                    hookChecked: post.hookChecked,
+                    valueChecked: post.valueChecked,
+                    ctaChecked: post.ctaChecked,
+                    formatFitChecked: post.formatFitChecked,
+                  }))
+                )
+              )
+              setIsDirty(false)
+            }
           }
 
           setIsLoaded(true)
@@ -471,25 +487,31 @@ export function ScheduleTable({
                       />
                     </TableCell>
                     <TableCell className="px-3 align-middle">
-                      <button
-                        onClick={() => {
-                          const params = new URLSearchParams({
-                            tab: "themes",
-                            theme: post.theme,
-                          })
+                      {projectId && post.theme.trim().length > 0 ? (
+                        <button
+                          onClick={() => {
+                            const params = new URLSearchParams({
+                              tab: "themes",
+                              theme: post.theme,
+                            })
 
-                          if (projectId) {
                             params.set("projectId", projectId)
-                          }
 
-                          const themeId = themeToId[post.theme]
-                          const hash = themeId ? `#${themeId}` : ""
-                          router.push(`/?${params.toString()}${hash}`)
-                        }}
-                        className="h-10 w-full cursor-pointer rounded-lg border border-slate-300 bg-slate-100 px-2 text-base font-semibold text-blue-700 transition-colors hover:border-blue-400 hover:bg-blue-50 hover:text-blue-800"
-                      >
-                        {post.theme}
-                      </button>
+                            const themeId = themeToId[post.theme]
+                            const hash = themeId ? `#${themeId}` : ""
+                            router.push(`/?${params.toString()}${hash}`)
+                          }}
+                          className="h-10 w-full cursor-pointer rounded-lg border border-slate-300 bg-slate-100 px-2 text-base font-semibold text-blue-700 transition-colors hover:border-blue-400 hover:bg-blue-50 hover:text-blue-800"
+                        >
+                          {post.theme}
+                        </button>
+                      ) : (
+                        <Input
+                          value=""
+                          readOnly
+                          className="h-10 w-full min-w-0 border-slate-300 bg-slate-50 text-base font-medium text-slate-400"
+                        />
+                      )}
                     </TableCell>
                     <TableCell className="px-3 align-middle">
                       <Input
