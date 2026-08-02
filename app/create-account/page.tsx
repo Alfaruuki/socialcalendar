@@ -12,7 +12,6 @@ import { backendFetch } from "@/lib/backend-url"
 
 export default function CreateAccountPage() {
   const router = useRouter()
-  const [fullName, setFullName] = useState("")
   const [email, setEmail] = useState("")
   const [code, setCode] = useState("")
   const [step, setStep] = useState<"details" | "verify">("details")
@@ -31,7 +30,6 @@ export default function CreateAccountPage() {
           "Content-Type": "application/json",
         },
         body: JSON.stringify({
-          fullName,
           email,
         }),
       })
@@ -112,22 +110,6 @@ export default function CreateAccountPage() {
         <CardContent className="space-y-4">
           {step === "details" ? (
             <form className="space-y-4" onSubmit={handleRegister}>
-              <div className="space-y-2">
-                <label className="text-sm font-medium text-slate-700" htmlFor="full-name">
-                  Full Name
-                </label>
-                <Input
-                  id="full-name"
-                  type="text"
-                  placeholder="Your full name"
-                  className="h-10"
-                  autoComplete="name"
-                  value={fullName}
-                  onChange={(event) => setFullName(event.target.value)}
-                  required
-                />
-              </div>
-
               <div className="space-y-2">
                 <label className="text-sm font-medium text-slate-700" htmlFor="email">
                   Email
