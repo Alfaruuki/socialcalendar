@@ -294,6 +294,63 @@ app.post("/api/auth/verify-otp", async (request, response) => {
   }
 })
 
+app.post("/api/auth/register-otp", async (request, response) => {
+  try {
+    const fullName = String(request.body?.fullName || "").trim()
+    const email = normalizeEmail(request.body?.email)
+
+    if (!fullName || !email) {
+      return response.status(400).json({ error: "fullName and email are required" })
+    }
+
+    if (!isValidEmail(email)) {
+      return response.status(400).json({ error: "Please provide a valid email address" })
+    }
+
+    const existing = await query("SELECT id FROM users WHERE email = $1", [email])
+    if (existing.rowCount > 0) {
+      return response.status(409).json({ error: "An account with this email already exists" })
+    }
+
+    // Create user with empty password hash (OTP-only user)
+    const created = await query(
+      `
+        INSERT INTO users (full_name, email, password_hash)
+        VALUES ($1, $2, $3)
+        RETURNING id, full_name, email
+      `,
+      [fullName, email, ""]
+    )
+
+    const user = created.rows[0]
+
+    // Generate and send OTP
+    const code = generateOtp()
+    const expiresAt = new Date(Date.now() + 10 * 60 * 1000)
+
+    await query(
+      `INSERT INTO email_otps (email, code, expires_at, used) VALUES ($1, $2, $3, false)`,
+      [email, code, expiresAt]
+    )
+
+    const sent = await sendEmail(
+      email,
+      "Verify your calendar account",
+      `Your verification code is: ${code}. It expires in 10 minutes.`
+    )
+
+    if (!sent) {
+      console.warn("Email delivery failed for", email)
+    }
+
+    response.status(201).json({ ok: true })
+  } catch (error) {
+    response.status(500).json({
+      error: error instanceof Error ? error.message : "Unable to create account",
+    })
+  }
+})
+
 app.post("/api/auth/login", async (request, response) => {
   try {
     const email = normalizeEmail(request.body?.email)

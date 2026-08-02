@@ -14,17 +14,18 @@ export default function CreateAccountPage() {
   const router = useRouter()
   const [fullName, setFullName] = useState("")
   const [email, setEmail] = useState("")
-  const [password, setPassword] = useState("")
+  const [code, setCode] = useState("")
+  const [step, setStep] = useState<"details" | "verify">("details")
   const [error, setError] = useState<string | null>(null)
   const [isSubmitting, setIsSubmitting] = useState(false)
 
-  const handleSubmit = async (event: FormEvent<HTMLFormElement>) => {
-    event.preventDefault()
+  const handleRegister = async (evt?: FormEvent) => {
+    evt?.preventDefault()
     setError(null)
     setIsSubmitting(true)
 
     try {
-      const response = await backendFetch("/api/auth/register", {
+      const response = await backendFetch("/api/auth/register-otp", {
         method: "POST",
         headers: {
           "Content-Type": "application/json",
@@ -32,7 +33,6 @@ export default function CreateAccountPage() {
         body: JSON.stringify({
           fullName,
           email,
-          password,
         }),
       })
 
@@ -40,6 +40,38 @@ export default function CreateAccountPage() {
 
       if (!response.ok) {
         setError(data.error || "Unable to create account")
+        return
+      }
+
+      setStep("verify")
+    } catch {
+      setError("Unable to connect to the server")
+    } finally {
+      setIsSubmitting(false)
+    }
+  }
+
+  const handleVerify = async (evt?: FormEvent) => {
+    evt?.preventDefault()
+    setError(null)
+    setIsSubmitting(true)
+
+    try {
+      const response = await backendFetch("/api/auth/verify-otp", {
+        method: "POST",
+        headers: {
+          "Content-Type": "application/json",
+        },
+        body: JSON.stringify({
+          email,
+          code,
+        }),
+      })
+
+      const data = await response.json().catch(() => ({}))
+
+      if (!response.ok) {
+        setError(data.error || "Unable to verify code")
         return
       }
 
@@ -68,6 +100,7 @@ export default function CreateAccountPage() {
     }
   }
 
+
   return (
     <main className="flex min-h-screen items-center justify-center bg-slate-50 px-4 py-10">
       <Card className="w-full max-w-md bg-white">
@@ -77,66 +110,92 @@ export default function CreateAccountPage() {
         </CardHeader>
 
         <CardContent className="space-y-4">
-          <form className="space-y-4" onSubmit={handleSubmit}>
-          <div className="space-y-2">
-            <label className="text-sm font-medium text-slate-700" htmlFor="full-name">
-              Full Name
-            </label>
-            <Input
-              id="full-name"
-              type="text"
-              placeholder="Your full name"
-              className="h-10"
-              autoComplete="name"
-              value={fullName}
-              onChange={(event) => setFullName(event.target.value)}
-              required
-            />
-          </div>
+          {step === "details" ? (
+            <form className="space-y-4" onSubmit={handleRegister}>
+              <div className="space-y-2">
+                <label className="text-sm font-medium text-slate-700" htmlFor="full-name">
+                  Full Name
+                </label>
+                <Input
+                  id="full-name"
+                  type="text"
+                  placeholder="Your full name"
+                  className="h-10"
+                  autoComplete="name"
+                  value={fullName}
+                  onChange={(event) => setFullName(event.target.value)}
+                  required
+                />
+              </div>
 
-          <div className="space-y-2">
-            <label className="text-sm font-medium text-slate-700" htmlFor="email">
-              Email
-            </label>
-            <Input
-              id="email"
-              type="email"
-              placeholder="you@company.com"
-              className="h-10"
-              autoComplete="email"
-              value={email}
-              onChange={(event) => setEmail(event.target.value)}
-              required
-            />
-          </div>
+              <div className="space-y-2">
+                <label className="text-sm font-medium text-slate-700" htmlFor="email">
+                  Email
+                </label>
+                <Input
+                  id="email"
+                  type="email"
+                  placeholder="you@company.com"
+                  className="h-10"
+                  autoComplete="email"
+                  value={email}
+                  onChange={(event) => setEmail(event.target.value)}
+                  required
+                />
+              </div>
 
-          <div className="space-y-2">
-            <label className="text-sm font-medium text-slate-700" htmlFor="password">
-              Password
-            </label>
-            <Input
-              id="password"
-              type="password"
-              placeholder="At least 8 characters"
-              className="h-10"
-              autoComplete="new-password"
-              value={password}
-              onChange={(event) => setPassword(event.target.value)}
-              minLength={8}
-              required
-            />
-          </div>
+              {error ? <p className="text-sm text-red-600">{error}</p> : null}
 
-          {error ? <p className="text-sm text-red-600">{error}</p> : null}
+              <Button
+                type="submit"
+                className="h-10 w-full bg-blue-700 text-white hover:bg-blue-800"
+                disabled={isSubmitting}
+              >
+                {isSubmitting ? "Creating Account..." : "Create Account"}
+              </Button>
+            </form>
+          ) : (
+            <form className="space-y-4" onSubmit={handleVerify}>
+              <div className="space-y-2">
+                <label className="text-sm font-medium text-slate-700" htmlFor="code">
+                  Verification Code
+                </label>
+                <p className="text-sm text-slate-600">
+                  A code has been sent to <strong>{email}</strong>
+                </p>
+                <Input
+                  id="code"
+                  type="text"
+                  inputMode="numeric"
+                  placeholder="123456"
+                  className="h-10"
+                  value={code}
+                  onChange={(event) => setCode(event.target.value)}
+                  required
+                />
+                <div className="text-right">
+                  <button
+                    type="button"
+                    className="text-sm font-medium text-blue-700 hover:underline"
+                    onClick={handleRegister}
+                    disabled={isSubmitting}
+                  >
+                    Resend code
+                  </button>
+                </div>
+              </div>
 
-          <Button
-            type="submit"
-            className="h-10 w-full bg-blue-700 text-white hover:bg-blue-800"
-            disabled={isSubmitting}
-          >
-            {isSubmitting ? "Creating Account..." : "Create Account"}
-          </Button>
-          </form>
+              {error ? <p className="text-sm text-red-600">{error}</p> : null}
+
+              <Button
+                type="submit"
+                className="h-10 w-full bg-blue-700 text-white hover:bg-blue-800"
+                disabled={isSubmitting}
+              >
+                {isSubmitting ? "Verifying..." : "Verify and Complete Setup"}
+              </Button>
+            </form>
+          )}
 
           <p className="text-center text-sm text-slate-500">
             Already have an account?{" "}
@@ -149,3 +208,4 @@ export default function CreateAccountPage() {
     </main>
   )
 }
+
