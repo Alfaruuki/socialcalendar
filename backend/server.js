@@ -296,10 +296,11 @@ app.post("/api/auth/verify-otp", async (request, response) => {
 
 app.post("/api/auth/register-otp", async (request, response) => {
   try {
+    const fullName = String(request.body?.fullName || "").trim()
     const email = normalizeEmail(request.body?.email)
 
-    if (!email) {
-      return response.status(400).json({ error: "email is required" })
+    if (!fullName || !email) {
+      return response.status(400).json({ error: "fullName and email are required" })
     }
 
     if (!isValidEmail(email)) {
@@ -311,14 +312,14 @@ app.post("/api/auth/register-otp", async (request, response) => {
       return response.status(409).json({ error: "An account with this email already exists" })
     }
 
-    // Create user with email as full_name and empty password hash (OTP-only user)
+    // Create user with empty password hash (OTP-only user)
     const created = await query(
       `
         INSERT INTO users (full_name, email, password_hash)
         VALUES ($1, $2, $3)
         RETURNING id, full_name, email
       `,
-      [email, email, ""]
+      [fullName, email, ""]
     )
 
     const user = created.rows[0]
