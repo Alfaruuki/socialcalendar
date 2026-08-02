@@ -13,37 +13,58 @@ import { backendFetch } from "@/lib/backend-url"
 export default function LoginPage() {
   const router = useRouter()
   const [email, setEmail] = useState("")
-  const [password, setPassword] = useState("")
+  const [code, setCode] = useState("")
+  const [step, setStep] = useState<"email" | "code">("email")
   const [error, setError] = useState<string | null>(null)
-  const [isSubmitting, setIsSubmitting] = useState(false)
+  const [isSending, setIsSending] = useState(false)
+  const [isVerifying, setIsVerifying] = useState(false)
 
-  const handleSubmit = async (event: FormEvent<HTMLFormElement>) => {
-    event.preventDefault()
+  const sendCode = async (evt?: FormEvent) => {
+    evt?.preventDefault()
     setError(null)
-    setIsSubmitting(true)
+    setIsSending(true)
 
     try {
-      const response = await backendFetch("/api/auth/login", {
+      const res = await backendFetch("/api/auth/request-otp", {
         method: "POST",
-        headers: {
-          "Content-Type": "application/json",
-        },
-        body: JSON.stringify({
-          email,
-          password,
-        }),
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ email }),
       })
 
-      const data = await response.json().catch(() => ({}))
+      if (!res.ok) {
+        const data = await res.json().catch(() => ({}))
+        setError(data.error || "Unable to send code")
+        return
+      }
 
-      if (!response.ok) {
-        setError(data.error || "Unable to sign in")
+      setStep("code")
+    } catch (err) {
+      setError("Unable to connect to server")
+    } finally {
+      setIsSending(false)
+    }
+  }
+
+  const verifyCode = async (evt?: FormEvent) => {
+    evt?.preventDefault()
+    setError(null)
+    setIsVerifying(true)
+
+    try {
+      const res = await backendFetch("/api/auth/verify-otp", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ email, code }),
+      })
+
+      const data = await res.json().catch(() => ({}))
+      if (!res.ok) {
+        setError(data.error || "Unable to verify code")
         return
       }
 
       saveAuthSession(data.token, data.user)
 
-      // Auto-open the Houserite project if it exists
       try {
         const projectsRes = await backendFetch("/api/project-calendars")
         const projectsData = await projectsRes.json().catch(() => ({}))
@@ -62,7 +83,7 @@ export default function LoginPage() {
     } catch {
       setError("Unable to connect to the server")
     } finally {
-      setIsSubmitting(false)
+      setIsVerifying(false)
     }
   }
 
@@ -71,57 +92,76 @@ export default function LoginPage() {
       <Card className="w-full max-w-md bg-white">
         <CardHeader>
           <CardTitle className="text-3xl font-bold text-slate-900">Calendar Login</CardTitle>
-          <p className="text-slate-600">Sign in to access your content calendar.</p>
+          <p className="text-slate-600">Sign in with a one-time code sent to your email.</p>
         </CardHeader>
         <CardContent className="space-y-4">
-          <form className="space-y-4" onSubmit={handleSubmit}>
-          <div className="space-y-2">
-            <label className="text-sm font-medium text-slate-700" htmlFor="email">
-              Email
-            </label>
-            <Input
-              id="email"
-              type="email"
-              placeholder="you@company.com"
-              className="h-10"
-              autoComplete="email"
-              value={email}
-              onChange={(event) => setEmail(event.target.value)}
-              required
-            />
-          </div>
+          {step === "email" ? (
+            <form className="space-y-4" onSubmit={sendCode}>
+              <div className="space-y-2">
+                <label className="text-sm font-medium text-slate-700" htmlFor="email">
+                  Email
+                </label>
+                <Input
+                  id="email"
+                  type="email"
+                  placeholder="you@company.com"
+                  className="h-10"
+                  autoComplete="email"
+                  value={email}
+                  onChange={(event) => setEmail(event.target.value)}
+                  required
+                />
+              </div>
 
-          <div className="space-y-2">
-            <label className="text-sm font-medium text-slate-700" htmlFor="password">
-              Password
-            </label>
-            <Input
-              id="password"
-              type="password"
-              placeholder="••••••••"
-              className="h-10"
-              autoComplete="current-password"
-              value={password}
-              onChange={(event) => setPassword(event.target.value)}
-              required
-            />
-            <div className="text-right">
-              <Link href="/forgot-password" className="text-sm font-medium text-blue-700 hover:underline">
-                Forgot password?
-              </Link>
-            </div>
-          </div>
+              {error ? <p className="text-sm text-red-600">{error}</p> : null}
 
-          {error ? <p className="text-sm text-red-600">{error}</p> : null}
+              <Button
+                type="submit"
+                className="h-10 w-full bg-blue-700 text-white hover:bg-blue-800"
+                disabled={isSending}
+              >
+                {isSending ? "Sending code..." : "Send sign-in code"}
+              </Button>
+            </form>
+          ) : (
+            <form className="space-y-4" onSubmit={verifyCode}>
+              <div className="space-y-2">
+                <label className="text-sm font-medium text-slate-700" htmlFor="code">
+                  Verification Code
+                </label>
+                <Input
+                  id="code"
+                  type="text"
+                  inputMode="numeric"
+                  placeholder="123456"
+                  className="h-10"
+                  value={code}
+                  onChange={(event) => setCode(event.target.value)}
+                  required
+                />
+                <div className="text-right">
+                  <button
+                    type="button"
+                    className="text-sm font-medium text-blue-700 hover:underline"
+                    onClick={sendCode}
+                    disabled={isSending}
+                  >
+                    Resend code
+                  </button>
+                </div>
+              </div>
 
-          <Button
-            type="submit"
-            className="h-10 w-full bg-blue-700 text-white hover:bg-blue-800"
-            disabled={isSubmitting}
-          >
-            {isSubmitting ? "Signing In..." : "Sign In"}
-          </Button>
-          </form>
+              {error ? <p className="text-sm text-red-600">{error}</p> : null}
+
+              <Button
+                type="submit"
+                className="h-10 w-full bg-blue-700 text-white hover:bg-blue-800"
+                disabled={isVerifying}
+              >
+                {isVerifying ? "Verifying..." : "Verify and Sign In"}
+              </Button>
+            </form>
+          )}
 
           <Button
             asChild

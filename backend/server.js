@@ -185,6 +185,115 @@ app.post("/api/auth/register", async (request, response) => {
   }
 })
 
+// Passwordless OTP endpoints
+function generateOtp() {
+  return String(Math.floor(100000 + Math.random() * 900000))
+}
+
+async function sendEmail(to, subject, text) {
+  if (process.env.SMTP_HOST) {
+    try {
+      const nodemailer = require("nodemailer")
+      const transporter = nodemailer.createTransport({
+        host: process.env.SMTP_HOST,
+        port: Number(process.env.SMTP_PORT || 587),
+        secure: process.env.SMTP_SECURE === "true",
+        auth: process.env.SMTP_USER
+          ? { user: process.env.SMTP_USER, pass: process.env.SMTP_PASS }
+          : undefined,
+      })
+
+      await transporter.sendMail({
+        from: process.env.SMTP_FROM || process.env.SMTP_USER || "no-reply@example.com",
+        to,
+        subject,
+        text,
+      })
+      return true
+    } catch (err) {
+      console.warn("Failed sending email:", err)
+      return false
+    }
+  }
+
+  // Fallback: log to console for development
+  console.log(`OTP for ${to}: ${text}`)
+  return true
+}
+
+app.post("/api/auth/request-otp", async (request, response) => {
+  try {
+    const email = normalizeEmail(request.body?.email)
+    if (!email || !isValidEmail(email)) {
+      return response.status(400).json({ error: "Please provide a valid email" })
+    }
+
+    const code = generateOtp()
+    const expiresAt = new Date(Date.now() + 10 * 60 * 1000) // 10 minutes
+
+    await query(
+      `INSERT INTO email_otps (email, code, expires_at, used) VALUES ($1, $2, $3, false)`,
+      [email, code, expiresAt]
+    )
+
+    const sent = await sendEmail(
+      email,
+      "Your sign-in code",
+      `Your verification code is: ${code}. It expires in 10 minutes.`
+    )
+
+    if (!sent) {
+      // still return success to avoid leaking whether email is valid
+      console.warn("Email delivery failed for", email)
+    }
+
+    response.json({ ok: true })
+  } catch (error) {
+    response.status(500).json({ error: error instanceof Error ? error.message : "Unable to send code" })
+  }
+})
+
+app.post("/api/auth/verify-otp", async (request, response) => {
+  try {
+    const email = normalizeEmail(request.body?.email)
+    const code = String(request.body?.code || "").trim()
+
+    if (!email || !code) {
+      return response.status(400).json({ error: "email and code are required" })
+    }
+
+    const row = await query(
+      `SELECT id, email, code, used, expires_at FROM email_otps WHERE email = $1 AND code = $2 AND used = false ORDER BY created_at DESC LIMIT 1`,
+      [email, code]
+    )
+
+    if (row.rowCount === 0) {
+      return response.status(401).json({ error: "Invalid code" })
+    }
+
+    const otp = row.rows[0]
+    if (new Date(otp.expires_at) < new Date()) {
+      return response.status(401).json({ error: "Code expired" })
+    }
+
+    // mark used
+    await query(`UPDATE email_otps SET used = true WHERE id = $1`, [otp.id])
+
+    // find user
+    const userRes = await query(`SELECT id, full_name, email FROM users WHERE email = $1`, [email])
+    if (userRes.rowCount === 0) {
+      return response.status(404).json({ error: "User not found" })
+    }
+
+    const user = userRes.rows[0]
+    const token = signAuthToken(user)
+
+    response.json({ token, user: { id: user.id, fullName: user.full_name, email: user.email } })
+  } catch (error) {
+    response.status(500).json({ error: error instanceof Error ? error.message : "Unable to verify code" })
+  }
+})
+
 app.post("/api/auth/login", async (request, response) => {
   try {
     const email = normalizeEmail(request.body?.email)
